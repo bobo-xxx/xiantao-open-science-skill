@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "scope": "internal-prototype",
+  "tools": [
+    {
+      "id": "violin_flat",
+      "title": "Raincloud plot",
+      "purpose": "Generate raincloud plots from a local Excel file authorized for upload by the user",
+      "input": {
+        "source": "local-xlsx",
+        "schema_source": "authenticated-dynamic-inspect-and-prepare"
+      },
+      "fixture": {
+        "path": "assets/synthetic.xlsx",
+        "data_kind": "synthetic",
+        "candidate_columns": ["group", "value"],
+        "schema_validation": "pending-authenticated-inspection"
+      },
+      "outputs": ["downloaded-figure-files", "skill-side-run-record"],
+      "verification": "remote-execution-pending"
+    }
+  ]
+}

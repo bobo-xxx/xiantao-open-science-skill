@@ -1,0 +1,8 @@
+node_modules/
+.sandbox/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+skills/xiantao/runtime-root.json

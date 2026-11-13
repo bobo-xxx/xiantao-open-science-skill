@@ -1,0 +1,16 @@
+{
+  "name": "xiantao-open-science-sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated Xiantao skill prototype for AIPOCH Open-Science",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "sandbox": "node scripts/sandbox.cjs",
+    "xiantao": "node skills/xiantao/scripts/adapter.cjs"
+  },
+  "dependencies": {
+    "@helixlife-ai/xiantao": "0.1.42",
+    "xlsx": "0.18.5"
+  }
+}
