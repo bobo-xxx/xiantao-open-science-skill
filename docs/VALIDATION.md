@@ -1,15 +1,69 @@
-# 原型验收记录
+# 验收记录
 
 核对日期为 2026-11-13。
 
-## 已验证
+## 标准市场 Skill 验收
+
+本地测试 92 项全部通过，包含既有 70 项和新增的 22 项市场包、资源准备及更新回归。构建使用已安装 Open-Science 的官方 `@aipoch/skills` 检查、导出和归档读取接口，并核对市场单 Skill 路径、大小限制、资源摘要和许可证据。
+
+- [标准 Skill 包](../dist/xiantao.zip) 共 386,407 字节，包含 30 个文件，SHA-256 为 `b9eab37efdf306a22db1a5dbe4da9349b68a6c05980f9e59e766b9f6d7b497c6`。
+- [包校验报告](../dist/xiantao-validation.json) 记录文件清单、摘要、依赖许可和待填的投稿来源。
+- 临时干净 Skill Store 的原生 ZIP 预览与导入通过，MIT 声明保留，导入后的 30 个文件与包内摘要逐一一致。
+- Agent 通过实际 `host.skills.read` 准备运行目录，26 个文本资源均通过字节数和 SHA-256 校验。CLI 库和 XLSX 读取资源随 Skill 分发，实际运行从 Session 的 Notebook 目录加载。
+- 重复准备、并发准备、保留已有状态及更新后的 CommonJS 模块缓存刷新均有本地回归覆盖。
+
+真实验证使用现有已配置的 AIPOCH Open-Science 1.2.1 测试应用，在三个新 Session 中使用 Open-Science Agent 与 DeepSeek Flash 执行。原生导入测试使用上述临时干净 Skill Store，两个测试环境分别记录。账号测试复用既有授权，仅在各 Session 本地的原生 CLI 配置目录内准备授权数据。
+
+| 场景 | 仙桃运行 ID | 已交付产物数 |
+| --- | --- | --- |
+| 公开示例 GSEA 分析 | `f58c210a-2e66-4437-a8c0-1a3c563ce9b0` | 4 |
+| 上述实际记录重绘 | `f17f8ea6-ad8d-41c2-9708-da9ea17ca824` | 6 |
+| 本地合成 XLSX 云雨图 | `c7b0afa0-7f2a-4d3c-80c3-b46f4c187822` | 5 |
+| 基因集 CSV 与分子 XLSX 双文件 GSEA | `570247cc-110a-4eea-b388-16d01e17ebce` | 4 |
+
+三个场景、四个仙桃运行全部为 `complete`，19 个产物均通过实际 HTTP 200、MIME、字节数、SHA-256、原始输出及已完成 REPL 的 `producerRunId` 核验。GSEA 分析返回 595 行结果，重绘选择实际首行通路 `REACTOME_CELL_CYCLE_CHECKPOINTS`，保存记录与绘图输入的关联一致。双文件分析返回 34 个基因集结果。
+
+首次无人值守准备被应用的一次性代码批准要求拦截，随后通过正常 UI 批准该次 Notebook 资源准备并继续。后续用例沿应用既有权限机制完成。
+
+真实计算时资源清单 SHA-256 为 `1c27592fcc2ad8a0d26ae83f7770616a09ea68e0918257c596cf6ceaad28b4a6`。最终修复资源更新后的模块缓存刷新问题，当前清单 SHA-256 为 `79330abb5eb370a5d4e2f3dc335ab478531890af0a5e696661c1b177593a19b6`。三个原 Session 随后均完成资源更新及 `doctor`、`catalog`、`status` 检查，资源源文件、物化回执和实际 REPL 标记一致。更新仅涉及运行加载脚本，计算使用的适配器和全部 vendor 字节一致，19 个既有产物与运行记录保持完整。
+
+本机完整证据见 [.sandbox/marketplace-validation/verification.json](../.sandbox/marketplace-validation/verification.json) 和 [acceptance.json](../.sandbox/marketplace-validation/acceptance.json)。包生成和本地导入验收已完成，公开源码来源与官方市场审核发布的状态见[市场交付说明](MARKETPLACE.md)。
+
+## 多工具扩展验收
+
+- 本地测试 70 项全部通过，新增 27 项覆盖工具隔离、v1 摘要兼容、v2 输入、双文件断点、固定记录选择、保存响应丢失恢复及数据交付。
+- 英文 Skill 格式校验通过。新版 Skill 已安装至当前沙盒的 `personal-xiantao`。
+- 真实测试使用 AIPOCH Open-Science 1.2.1、Open-Science Agent 和 DeepSeek Flash，输入为服务公开示例或人工合成数据。
+
+| 场景 | 仙桃运行 ID | 已交付结果 |
+| --- | --- | --- |
+| 服务示例 GSEA 分析 | `dff54fb5-8bc1-4394-9874-548939548d59` | Excel、Word、报告 ZIP 和运行记录 |
+| 上述分析结果重绘 | `f605ae25-b738-44d9-98f2-8029582e21d5` | PDF、TIFF、可视化 ID 的 Excel/Word、报告 ZIP 和运行记录 |
+| 本地单文件上传分析 | `9a96d537-6f8d-480a-95ed-b7da63060b5a` | 分析产物和运行记录 |
+| 本地上传结果的追加重绘 | `e07dd445-87b5-4f42-8103-1e8491557466` | 图形、可视化 ID 表、报告包和运行记录 |
+| 自定义基因集双文件分析 | `cba465f5-e81c-40e0-a98a-b4cdae818254` | Excel、Word、报告 ZIP 和运行记录 |
+| 云雨图回归 | `e32f5fca-5d21-49e7-9c34-5b9026627e50` | PDF、TIFF、Excel、报告 ZIP 和运行记录 |
+
+四个测试场景、六个仙桃运行均为 `complete`，29 个最新宿主产物全部通过字节数、SHA-256 和实际 REPL 来源核验，计算与交付均已完成。
+
+服务示例的分析结果表有 595 行，重绘选择实际结果中的 `REACTOME_CELL_CYCLE_CHECKPOINTS`。自定义分析使用当前 schema 提供的 54,063 字节基因集 CSV 和 320,184 字节分子 XLSX，分别绑定 `gene_set`、`data`，结果表返回 34 个基因集。该场景按仅分析的请求完成交付。
+
+当前服务在异步 GSEA 分析完成后已通过 `gsea_plot` schema 返回可选记录。适配器依据实际返回的记录 ID 和来源模块关联结果，继续使用各自的 `fuid`、`record_id` 字段。需要新保存时使用包含运行 ID 的名称，保存响应不明时先核对原尝试及候选记录。
+
+初版单文件测试提示额外包含绘图要求，因此该测试又执行并交付了一次两通路重绘。后续测试提示已限定具体任务，双文件场景完成了仅分析交付。
+
+各产物均经真实 `repl_execute` 复制至其 `process.cwd()` 返回的 Notebook 工作目录，再以实际复制运行的 `producerRunId` 发布。验证程序核对 API 文件大小及 SHA-256、宿主文件证据和实际 REPL 执行来源。Excel/Word/ZIP 已做归档及 XML 结构检查，GSEA PDF 已渲染检查，TIFF 可解码。
+
+本机证据位于 `.sandbox/multitool-validation/verification.json`，会话与测试入口位于同目录的 `acceptance.json`、`probe.cjs` 和 `verify.cjs`。
+
+## 云雨图原型验收
 
 - 使用真实安装的 Open-Science 1.2.1 和其 Node.js 22.23.4 启动独立测试服务。
 - 测试服务使用本项目的独立 profile、数据、安装状态和本地浏览器配置目录。
 - 实际服务监听本机回环地址，启动时分配的 Web 端口为 51870。重新启动时以 `status` 的实际端口为准。
 - 原生 `doctor` 已识别技能 `personal-xiantao`。
 - 启动、安装技能、准备模型运行时后，抽查的生产配置和授权文件的大小、修改时间与操作前基线相同。核对过程仅取文件元数据。
-- 本地行为测试共 43 项通过，覆盖执行确认、文件散列与独占输入快照、准备阶段断点恢复、prepared 复用、提交结果不明时恢复、异步状态识别与有界等待、历史歧义、收集失败记录及恢复、敏感信息脱敏、沙盒隔离、兼容 backend 选择和参数格式兼容。技能格式验证通过。
+- 早期本地行为测试共 43 项通过，覆盖执行确认、文件散列与独占输入快照、准备阶段断点恢复、prepared 复用、提交结果不明时恢复、异步状态识别与有界等待、历史歧义、收集失败记录及恢复、敏感信息脱敏、沙盒隔离、兼容 backend 选择和参数格式兼容。技能格式验证通过。
 - 合成 XLSX 为两组 24 行人工数据，已回读检查。
 - 仙桃 `status` 已返回 `authorized=true`，`inspect` 成功取得 `violin_flat` 动态 schema。输入说明为首列分类、第二列数值，合成表格符合该布局。
 - 用户已完成 DeepSeek API key 配置和 onboarding Finish。`doctor` 返回 `ready=true`、`framework=open-science-agent`，provider 已就绪，UI 的 Main model 已设为 `deepseek-flash`。
@@ -58,6 +112,6 @@
 
 运行 `npm test` 可复查本地行为。需要重新配置模型时，通过 `node scripts/sandbox.cjs model-setup` 打开沙盒 UI。仙桃授权状态可通过 `node skills/xiantao/scripts/adapter.cjs status --json '{}'` 复查。
 
-复查 `status` 和 `inspect`，展示本次计划并取得用户确认，然后完成上传、提交、恢复查询、产物收集及宿主交付，核对实际参数与产物摘要。
+复查 `status` 和 `inspect`，展示本次计划并沿用户已有授权完成上传、提交、恢复查询、产物收集及宿主交付，核对实际参数与产物摘要。用户要求预览或等待确认时，在对应阶段暂停。
 
 调用过程保存在项目 `.sandbox` 中。可分享的单次运行记录为 `record.json`，内部恢复状态为 `state.json`。分发包包含源代码和示例文件，运行中的授权及任务状态保存在各自本地沙盒。

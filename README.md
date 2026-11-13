@@ -1,20 +1,31 @@
-# 仙桃 Open-Science 内部原型
+# 仙桃 AIPOCH Open-Science Skill
 
-该项目在独立的 AIPOCH Open-Science sandbox profile 中试用仙桃 `violin_flat` 云雨图。输入为本地 `.xlsx`，输出为仙桃生成的图文件及技能侧运行记录。Agent 从分析请求开始主动明确目标、询问参数，展示计划后按用户的执行范围继续，实际参数变化时重新确认。
+该项目开发面向 AIPOCH Open-Science Skill 市场的仙桃分析 Skill，支持云雨图、GSEA 分析、自定义基因集分析及 GSEA 结果重绘。输入支持命名本地文件、服务示例和已保存分析记录，输出为服务实际返回的图形、数据文件及技能侧运行记录。Agent 从分析请求开始主动明确目标、询问参数，展示计划后按用户的执行范围继续，实际参数变化时重新确认。
 
 ## 当前状态
 
-- 适配范围为仙桃 `violin_flat`，依赖固定为 `@helixlife-ai/xiantao@0.1.42`。
+- 已适配 `violin_flat`、`gsea_analysis`、`gsea_plot`、`gsea_customize`，依赖固定为 `@helixlife-ai/xiantao@0.1.42`。`catalog` 返回各工具的用途、输入模式和实际验证状态。
 - [仙桃 skill](skills/xiantao/SKILL.md) 和 [工作流说明](skills/xiantao/references/workflow.md) 规定计划、确认、上传、执行、恢复和产物交付。
 - 仙桃 `status` 已返回 `authorized=true`，`inspect` 已成功。[合成测试文件](skills/xiantao/assets/synthetic.xlsx) 含两组共 24 行人工数据，`group`／`value` 符合当前 schema 的首列分类、第二列数值布局。
 - 独立 Open-Science 1.2.1 测试服务已启动，并已发现 `personal-xiantao`。
-- 本地测试共 43 项通过，详细结果和当前接入状态见 [验收记录](docs/VALIDATION.md)。
+- 本地测试共 92 项通过，覆盖旧运行兼容、多文件恢复、分析记录关联、数据交付、市场包导入和运行资源更新。标准 Skill 已通过干净 Skill Store 导入及真实 Agent 新会话验证，结果见 [验收记录](docs/VALIDATION.md)。
+- 后续开发顺序、阶段状态和完成条件见 [开发路线图](docs/ROADMAP.md)。
 - Open-Science Agent 与 DeepSeek 的沙盒配置及 onboarding 已完成，`doctor.ready=true`，Main model 已设为 `deepseek-flash`。真实 Flash Agent 已通过账号、工具参数检查及宿主记录交付测试。
 - 合成数据任务已完成，PDF、TIFF 和脱敏运行记录已发布到 AIPOCH Open-Science，宿主文件摘要及产物来源核验通过。
 
 开发与验收围绕现有仙桃 CLI 接口，覆盖工具发现、输入处理、参数交互、执行、恢复和结果交付。上传与下载沿用仙桃 CLI 0.1.42 的原有行为，使用服务返回的下载链接。运行记录保存实际取得的元数据，以及技能侧生成的输入摘要、参数、任务关联和产物信息。
 
-## 安装与启动
+## 标准 Skill 交付
+
+发布内容位于 `skills/xiantao/`，包含 `SKILL.md`、脚本、参考资料、示例资源、MIT 许可证和所需的精简 CLI/XLSX 运行资源。市场安装后，Agent 通过 `host.skills.read` 读取随包文件，在 Notebook 工作目录中准备运行资源，再调用适配器。用户通过仙桃原生登录流程授权账号。
+
+```powershell
+node scripts/package-skill.cjs
+```
+
+构建产物为 `dist/xiantao.zip`，校验结果为 `dist/xiantao-validation.json`。市场投稿的源仓库、固定提交、许可证证据与审核流程见[市场交付说明](docs/MARKETPLACE.md)。
+
+## 开发沙盒的安装与启动
 
 在 PowerShell 中进入项目。需要 Node.js 22.13 或更新版本，以及本机已安装的 Open-Science 1.2.1。启动器的 `doctor` 输出实际程序位置和版本，网络代理使用 `127.0.0.1:7890`。
 
@@ -44,7 +55,7 @@ node scripts/sandbox.cjs status
 node scripts/sandbox.cjs stop
 ```
 
-修改 skill 后再次运行 `install-skill`，将完整技能复制到该 sandbox 的 personal skills 目录。安装器在已安装技能根目录写入 `runtime-root.json`，供脚本定位本项目依赖。
+修改 skill 后再次运行 `install-skill`，将完整技能复制到该 sandbox 的 personal skills 目录。
 
 ## 仙桃账号登录
 
@@ -68,6 +79,8 @@ node skills/xiantao/scripts/adapter.cjs inspect --json '{"tool":"violin_flat"}'
 Agent 主动确认分析目标并引导默认、主要或详细参数的选择。Skill 通过真实 `repl_execute` 调用适配器，执行计划返回 `run_id` 与 `approval_digest`，按用户已有执行请求记录授权并上传。用户要求仅预览或等待确认时，停在对应阶段。若上传后取得的实际参数与计划有需要重新确认的变化，skill 会先展示变化。提交使用已准备的同一快照，后续沿已有 `run_id` 查询并收集产物。
 
 图与脱敏运行记录经 Open-Science 的真实 `write_artifact_file` 交付，来源指定 `localPath`，并关联实际生成文件的宿主 runId。完整动作参数见 [工作流说明](skills/xiantao/references/workflow.md)。
+
+GSEA 可从“使用仙桃 skill 对附件的基因排序表做 GSEA 分析，并根据分析结果绘图”开始。Agent 会明确物种、基因集及参数策略，分析完成后关联实际分析记录并选择通路。自定义基因集分析分别提供基因集矩阵和分子排序列表。仅要求分析时交付分析产物。
 
 ## 验证
 

@@ -13,6 +13,12 @@ const SKILL_VERSION = '0.1.0';
 const PROFILE = 'aipoch-sandbox';
 const API = 'https://agent.helixlife.cn';
 const GRAPH_TYPES = new Set(['pdf', 'png', 'svg', 'tiff', 'jpeg', 'eps']);
+const TOOLS = new Set(['violin_flat', 'gsea_analysis', 'gsea_plot', 'gsea_customize']);
+
+function toolId(value = TOOL) {
+  if (!TOOLS.has(value)) throw new Error('Choose a tool from the adapted tool catalog.');
+  return value;
+}
 
 function resolveRoot(explicitRoot) {
   if (explicitRoot) return path.resolve(explicitRoot);
@@ -20,6 +26,8 @@ function resolveRoot(explicitRoot) {
   if (syncFs.existsSync(metadata)) return path.resolve(JSON.parse(syncFs.readFileSync(metadata, 'utf8')).root);
   let candidate = __dirname;
   while (path.dirname(candidate) !== candidate) {
+    if (syncFs.existsSync(path.join(candidate, 'references', 'adapted-tools.json')) &&
+        syncFs.existsSync(path.join(candidate, 'vendor', 'xiantao', 'package.json'))) return candidate;
     const manifest = path.join(candidate, 'package.json');
     if (syncFs.existsSync(manifest)) {
       const data = JSON.parse(syncFs.readFileSync(manifest, 'utf8'));
@@ -28,6 +36,17 @@ function resolveRoot(explicitRoot) {
     candidate = path.dirname(candidate);
   }
   throw new Error('The sandbox runtime root could not be located.');
+}
+
+function xiantaoPackageRoot(root) {
+  const bundled = path.join(root, 'vendor', 'xiantao');
+  return syncFs.existsSync(path.join(bundled, 'package.json')) ? bundled : path.join(root, 'node_modules', '@helixlife-ai', 'xiantao');
+}
+
+async function readSpreadsheet(root, file) {
+  const bundled = path.join(root, 'vendor', 'xlsx', 'xlsx.cjs');
+  const xlsx = require(syncFs.existsSync(bundled) ? bundled : path.join(root, 'node_modules', 'xlsx'));
+  return { xlsx, workbook: xlsx.read(await fs.readFile(file), { type: 'buffer', dense: true }) };
 }
 
 function stable(value) {
@@ -115,12 +134,11 @@ function parameterValues(parameters) {
 }
 
 function childEnvironment(root) {
-  const launcher = path.join(root, 'scripts', 'sandbox.cjs');
-  const runtime = syncFs.existsSync(launcher) ? require(launcher) : null;
-  const environment = runtime ? runtime.isolatedEnvironment(runtime.sandboxPaths(root)) : { ...process.env };
+  const environment = { ...process.env };
   for (const key of Object.keys(environment)) {
     if (/^(DEBUG_MODE|DEBUGMODE|XIANTAO_|XTZ_BUILD_|OPEN_SCIENCE_|npm_config_)/i.test(key) ||
-        /^(NODE_OPTIONS|NODE_PATH|CODEX_HOME|CODEX_PATH|CODEX_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|XT_TOKEN|DEFAULT_AUTH_REQUEST|MODEL_PROVIDER)$/i.test(key)) delete environment[key];
+        /(?:^|_)(?:API_KEY|AUTH_TOKEN)$/i.test(key) ||
+        /^(NODE_OPTIONS|NODE_PATH|CODEX_HOME|CODEX_PATH|XT_TOKEN|DEFAULT_AUTH_REQUEST|MODEL_PROVIDER|ELECTRON_RUN_AS_NODE)$/i.test(key)) delete environment[key];
   }
   const home = path.join(root, '.sandbox', 'xiantao-home');
   return {
@@ -195,13 +213,150 @@ function runIdentifier(value) {
   return value;
 }
 
-async function fileSummary(file) {
+async function fileSummary(file, field) {
   const absolute = path.resolve(file || '');
-  if (path.extname(absolute).toLowerCase() !== '.xlsx') throw new Error('The first module accepts a local .xlsx file.');
+  const extension = path.extname(absolute).slice(1).toLowerCase();
+  const allowed = field?.limit_ext || ['xlsx'];
+  if (!allowed.map(value => String(value).replace(/^\./, '').toLowerCase()).includes(extension)) {
+    throw new Error(`The ${field?.key || 'main'} input accepts ${allowed.join(', ')} files.`);
+  }
   const stat = await fs.stat(absolute);
   if (!stat.isFile() || stat.size === 0) throw new Error('The input file is empty or unavailable.');
+  if (field?.limit_size && stat.size > Number(field.limit_size) * 1024 * 1024) throw new Error(`The ${field.key} file exceeds its ${field.limit_size} MB limit.`);
   const content = await fs.readFile(absolute);
   return { path: absolute, name: path.basename(absolute), bytes: stat.size, sha256: crypto.createHash('sha256').update(content).digest('hex') };
+}
+
+function uploadFields(schema) {
+  return (schema.args_data || []).filter(field => field.type === 'XTUpload');
+}
+
+function recordOptions(schema, key = 'main') {
+  const field = (schema.args_data || []).find(item => item.type === 'XTRecord' && item.key === key);
+  if (!field) throw new Error('The tool does not expose the requested record input.');
+  let candidates = (Array.isArray(field.options) ? field.options : []).filter(item => item && typeof item.record_id === 'string' && item.record_id.trim());
+  if (!candidates.length && field.default_value?.record_id) candidates = [field.default_value];
+  return candidates.map(item => ({ key, label: field.label || '', moduleId: item.module_id || '',
+    moduleName: item.module_name || '', recordId: item.record_id, recordName: item.record_name || '', time: item.time || '' }));
+}
+
+function demoInput(schema) {
+  const fields = uploadFields(schema);
+  if (!fields.length || fields.some(field => !field.default_value?.file_oss || !field.default_value?.file_name || !Number.isFinite(field.default_value.file_size))) {
+    throw new Error('The current tool schema has no complete demo input.');
+  }
+  return { kind: 'demo', uploads: fields.map(field => ({ key: field.key, label: field.label || '', upload: {
+    fileName: field.default_value.file_name, fileOss: field.default_value.file_oss, fileSize: field.default_value.file_size,
+  } })) };
+}
+
+function publicInput(input) {
+  if (!input.kind) return { name: input.name, bytes: input.bytes, sha256: input.sha256 };
+  if (input.kind === 'upload') return { kind: 'upload', files: Object.fromEntries(Object.entries(input.files).map(([key, file]) => [key,
+    { name: file.name, bytes: file.bytes, sha256: file.sha256 }])) };
+  if (input.kind === 'record') return { kind: 'record', record: input.record };
+  return { kind: 'demo', files: input.uploads.map(item => ({ key: item.key, name: item.upload.fileName })) };
+}
+
+async function checkInput(root, input, schema, tool) {
+  const fields = uploadFields(schema);
+  if (input.kind !== 'upload') return;
+  const keys = Object.keys(input.files);
+  if (keys.some(key => !fields.some(field => field.key === key)) ||
+      fields.some(field => (field.file_require || field.required) && !keys.includes(field.key))) {
+    throw new Error('The named files must match the required upload fields in the current schema.');
+  }
+  for (const [key, file] of Object.entries(input.files)) {
+    const current = await fileSummary(file.path, fields.find(field => field.key === key));
+    if (current.sha256 !== file.sha256) throw new Error('The input file changed. Create and approve a new plan.');
+    const { xlsx, workbook } = await readSpreadsheet(root, current.path);
+    if (!workbook.SheetNames.length) throw new Error('The input has no worksheets.');
+    const rows = xlsx.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, blankrows: false });
+    if (rows.length < 2) throw new Error(`The ${key} input needs a header and data rows.`);
+    if (tool.startsWith('gsea_') && key !== 'gene_set') {
+      if (rows[0].length !== 2 || rows.slice(1).some(row => row.length !== 2 || row[0] === undefined || row[0] === '' ||
+          row[1] === undefined || String(row[1]).trim() === '' || !Number.isFinite(Number(row[1])))) {
+        throw new Error('GSEA input requires two columns containing molecule IDs and numeric ranking values.');
+      }
+    }
+    if (key === 'gene_set' && rows[0].some(value => value === undefined || String(value).trim() === '')) throw new Error('Each gene-set column needs a name.');
+  }
+}
+
+async function snapshotNamedInput(root, id, key, source) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(key)) throw new Error('Unsupported upload field key.');
+  const content = await fs.readFile(source.path);
+  if (crypto.createHash('sha256').update(content).digest('hex') !== source.sha256) throw new Error('The input file changed before snapshot creation.');
+  const directory = await ensureOwnedDirectory(root, `.sandbox/runs/${runIdentifier(id)}/input`);
+  const snapshot = path.join(directory, `${key}${path.extname(source.name).toLowerCase()}`);
+  try { await fs.writeFile(snapshot, content, { flag: 'wx', mode: 0o600 }); }
+  catch (error) { if (error.code !== 'EEXIST') throw error; }
+  const stat = await fs.lstat(snapshot);
+  if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('The input snapshot must be a regular file.');
+  const saved = await fs.readFile(snapshot);
+  if (crypto.createHash('sha256').update(saved).digest('hex') !== source.sha256) throw new Error('The input snapshot differs from the approved file.');
+  return snapshot;
+}
+
+async function prepareInputsWithCheckpoint({ root, options, getSchema, uploadFile, verifyUpload }) {
+  const id = runIdentifier(options.run_id);
+  const file = path.join(root, '.sandbox', 'runs', id, 'prepare-checkpoint.json');
+  const requestDigest = digest({ tool: options.tool, input: options.input, requested: options.requested });
+  let checkpoint = await readJson(file, null);
+  if (checkpoint && (checkpoint.schema_version !== 2 || checkpoint.request_digest !== requestDigest)) throw new Error('The preparation checkpoint does not match the approved request.');
+  if (!checkpoint) {
+    const metadata = await getSchema();
+    await checkInput(root, options.input, metadata.schema, options.tool);
+    checkpoint = { schema_version: 2, run_id: id, request_digest: requestDigest, phase: 'snapshot_ready', metadata, files: {} };
+    if (options.input.kind === 'upload') {
+      for (const [key, source] of Object.entries(options.input.files)) {
+        const snapshot = await snapshotNamedInput(root, id, key, source);
+        checkpoint.files[key] = { phase: 'snapshot_ready', snapshot };
+      }
+    }
+    await writeJson(file, checkpoint);
+  }
+  await checkInput(root, options.input, checkpoint.metadata.schema, options.tool);
+  if (checkpoint.phase === 'verified') return checkpoint.prepared;
+  const { schema, menu } = checkpoint.metadata;
+  let input;
+  let duid = schema.id?.duid || '';
+  let finalSchema = schema.args_main;
+  if (options.input.kind === 'record') {
+    const selected = recordOptions(schema, options.input.record.key).find(record => record.recordId === options.input.record.recordId);
+    if (!selected || digest(selected) !== digest(options.input.record)) throw new Error('The selected analysis record changed or is unavailable. Inspect and create a new plan.');
+    input = { kind: 'record', record: options.input.record };
+  } else if (options.input.kind === 'demo') {
+    if (digest(demoInput(schema)) !== digest(options.input)) throw new Error('The demo input changed. Create a new plan.');
+    input = { kind: 'upload', uploads: options.input.uploads };
+  } else {
+    const uploads = [];
+    for (const [key, entry] of Object.entries(checkpoint.files)) {
+      if (entry.phase === 'upload_started') throw new Error(`The previous ${key} upload outcome is unknown. Resume the existing preparation.`);
+      if (entry.phase === 'snapshot_ready') {
+        await snapshotNamedInput(root, id, key, options.input.files[key]);
+        entry.upload = await uploadFile(entry.snapshot, async () => {
+          entry.phase = 'upload_started'; checkpoint.phase = 'upload_started'; await writeJson(file, checkpoint);
+        });
+        entry.phase = 'uploaded'; checkpoint.phase = 'uploaded'; await writeJson(file, checkpoint);
+      }
+      const field = uploadFields(schema).find(item => item.key === key);
+      uploads.push({ key, label: field.label || '', upload: entry.upload });
+    }
+    const verified = await verifyUpload({ argsMain: mergeMainParameters(mainDefaults(schema.args_main), options.requested.args_main),
+      moduleId: options.tool, uploads, uuid: menu.uuid });
+    duid = verified.duid;
+    finalSchema = verified.schema?.length ? verified.schema : schema.args_main;
+    input = { kind: 'upload', uploads };
+  }
+  if (!duid) throw new Error('The current schema did not provide an input duid.');
+  checkpoint.prepared = { agent: PROFILE, moduleId: options.tool, route: menu.route, uuid: menu.uuid, duid,
+    argsMain: mergeMainParameters(mainDefaults(finalSchema), options.requested.args_main),
+    argsSpecific: merge(specificDefaults(schema.args_specific), options.requested.args_specific), input,
+    schema: finalSchema, argsSpecificSchema: schema.args_specific || [] };
+  checkpoint.phase = 'verified';
+  await writeJson(file, checkpoint);
+  return checkpoint.prepared;
 }
 
 async function snapshotInput(root, runId, source, approvedSha256) {
@@ -272,6 +427,7 @@ function planDigest(state) {
 }
 
 function preparedDigest(state) {
+  if (state.schema_version === 2) return digest({ tool: state.tool, input: state.input, prepared: state.prepared, api: API });
   return digest({ tool: state.tool, input_sha256: state.input.sha256, prepared: state.prepared, api: API });
 }
 
@@ -281,7 +437,7 @@ function publicRun(state) {
     skill_version: state.skill_version || SKILL_VERSION, cli_version: state.cli_version || VERSION,
     module_version: state.module_version ?? null, route: state.prepared?.route || state.route || null,
     prepare_phase: state.prepare_phase || null,
-    input: { name: state.input.name, bytes: state.input.bytes, sha256: state.input.sha256 },
+    input: publicInput(state.input),
     planned_parameters: state.planned_parameters,
     final_parameters: state.prepared ? { args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific } : null,
     approval_digest: state.approval_digest,
@@ -292,6 +448,8 @@ function publicRun(state) {
     remote_task_ids: [...new Set([state.history?.fuid, ...(state.result?.downloads || []).map(item => item.fuid)]
       .filter(value => typeof value === 'string' && value.trim()).map(value => value.trim()))],
     artifacts: state.artifacts || [],
+    saved_result: state.saved_result ? { status: state.saved_result.status, name: state.saved_result.name,
+      fuid: state.saved_result.fuid, record: state.saved_result.record || null, candidates: state.saved_result.candidates || [] } : null,
     message: state.message || null,
   };
 }
@@ -374,6 +532,18 @@ function validGraph(buffer, device) {
   return false;
 }
 
+function safeArtifactName(value) {
+  const name = path.win32.basename(String(value || '')).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').slice(-120);
+  return name && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) ? name : 'result.bin';
+}
+
+function validData(buffer, extension) {
+  if (!buffer.length || /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(buffer.subarray(0, 512).toString())) return false;
+  if (['xlsx', 'docx', 'zip'].includes(extension)) return buffer.subarray(0, 2).toString() === 'PK';
+  if (['csv', 'tsv', 'txt', 'json'].includes(extension)) return !buffer.includes(0);
+  return true;
+}
+
 function createAdapter({ root, remote = createRemote(root), now = () => new Date().toISOString() }) {
   root = path.resolve(root);
   const runs = path.join(root, '.sandbox', 'runs');
@@ -383,7 +553,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
     state.updated_at = now();
     await writeJson(statePath(state.run_id), state);
     await writeJson(path.join(runs, state.run_id, 'record.json'), {
-      schema_version: 1, ...publicRun(state),
+      schema_version: state.schema_version, ...publicRun(state),
       created_at: state.created_at, updated_at: state.updated_at,
       events: state.events,
     });
@@ -416,23 +586,67 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
 
   const actions = {
     async doctor() {
-      const manifest = await readJson(path.join(root, 'node_modules', '@helixlife-ai', 'xiantao', 'package.json'));
+      const manifest = await readJson(path.join(xiantaoPackageRoot(root), 'package.json'));
       return { root, node: process.version, xiantao: manifest.version, expected_version: VERSION,
         version_supported: manifest.version === VERSION, api: API,
         credential_home: path.join(root, '.sandbox', 'xiantao-home') };
     },
     async login() { return remote('login', {}); },
     async status() { return remote('status', {}); },
-    async inspect() {
-      const result = await remote('inspect', { tool: TOOL });
-      await writeJson(path.join(root, '.sandbox', 'tool-cache', `${TOOL}.json`), result);
+    async catalog() {
+      const bundled = path.join(root, 'references', 'adapted-tools.json');
+      return readJson(syncFs.existsSync(bundled) ? bundled : path.join(root, 'skills', 'xiantao', 'references', 'adapted-tools.json'));
+    },
+    async inspect(options = {}) {
+      const tool = toolId(options.tool);
+      const result = await remote('inspect', { tool });
+      await writeJson(path.join(root, '.sandbox', 'tool-cache', `${tool}.json`), result);
       return result;
     },
     async plan(options) {
-      if (options.tool && options.tool !== TOOL) throw new Error('The first prototype supports violin_flat.');
+      const tool = toolId(options.tool);
+      if (tool !== TOOL || options.input) {
+        if (options.file && options.input) throw new Error('Choose either file or input for this plan.');
+        const metadata = await actions.inspect({ tool });
+        const selected = options.input || { kind: 'upload', files: { main: options.file } };
+        let input;
+        if (selected.kind === 'upload') {
+          safeJson(selected.files || {});
+          const fields = uploadFields(metadata);
+          const files = {};
+          for (const [key, file] of Object.entries(selected.files || {})) {
+            const field = fields.find(item => item.key === key);
+            if (!field) throw new Error('The named files must match the current upload fields.');
+            files[key] = await fileSummary(file, field);
+          }
+          if (!Object.keys(files).length) throw new Error('Select the required input files.');
+          input = { kind: 'upload', files };
+          await checkInput(root, input, metadata, tool);
+        } else if (selected.kind === 'demo') input = demoInput(metadata);
+        else if (selected.kind === 'record') {
+          const candidates = recordOptions(metadata, selected.key || 'main');
+          if (!selected.record_id && candidates.length !== 1) throw new Error('Choose an explicit record_id from the current record candidates.');
+          const record = selected.record_id ? candidates.find(item => item.recordId === selected.record_id) : candidates[0];
+          if (!record) throw new Error('The selected record_id is unavailable in the current schema.');
+          input = { kind: 'record', record };
+        } else throw new Error('Choose upload, demo, or record input.');
+        const requested = { args_main: safeJson(options.args_main || {}), args_specific: safeJson(options.args_specific || {}) };
+        if (tool === 'gsea_plot' && metadata.args_main?.some(section => section.key === 'id_list' && section.form?.some(field => field.key === 'ids'))) {
+          const setting = requested.args_main.id_list?.ids;
+          const ids = setting && typeof setting === 'object' && Object.hasOwn(setting, 'value') ? setting.value : setting;
+          if (ids === undefined || ids === null || String(ids).trim() === '') throw new Error('Select pathway IDs from the analysis result or the user before planning a GSEA plot.');
+        }
+        const planned = { args_main: mergeMainParameters(mainDefaults(metadata.args_main), requested.args_main),
+          args_specific: merge(specificDefaults(metadata.args_specific), requested.args_specific) };
+        const state = { schema_version: 2, run_id: crypto.randomUUID(), tool, state: 'planned',
+          skill_version: SKILL_VERSION, cli_version: VERSION, module_version: null, route: metadata.route || null,
+          created_at: now(), input, requested, planned_parameters: planned, events: [] };
+        state.approval_digest = planDigest(state);
+        event(state, 'planned'); await save(state);
+        return publicRun(state);
+      }
       const input = await fileSummary(options.file);
-      const xlsx = require(path.join(root, 'node_modules', 'xlsx'));
-      const workbook = xlsx.readFile(input.path, { dense: true });
+      const { workbook } = await readSpreadsheet(root, input.path);
       if (!workbook.SheetNames.length) throw new Error('The workbook has no worksheets.');
       const requested = { args_main: safeJson(options.args_main || {}), args_specific: safeJson(options.args_specific || {}) };
       const cached = await readJson(path.join(root, '.sandbox', 'tool-cache', `${TOOL}.json`), null);
@@ -478,13 +692,17 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
         return publicRun(state);
       }
       if (!['planned', 'prepare_failed', 'preparing'].includes(state.state) || state.upload_approved_digest !== planDigest(state)) throw new Error('Approve the current plan before uploading.');
-      if (state.state !== 'planned' && state.prepare_checkpoint_version !== 1) throw new Error('This older preparation has no reliable upload checkpoint. Its upload will not be repeated automatically.');
-      const current = await fileSummary(state.input.path);
-      if (current.sha256 !== state.input.sha256) throw new Error('The input file changed. Create and approve a new plan.');
-      state.prepare_checkpoint_version = 1;
+      if (state.state !== 'planned' && ![1, 2].includes(state.prepare_checkpoint_version)) throw new Error('This older preparation has no reliable upload checkpoint. Its upload will not be repeated automatically.');
+      if (state.schema_version !== 2) {
+        const current = await fileSummary(state.input.path);
+        if (current.sha256 !== state.input.sha256) throw new Error('The input file changed. Create and approve a new plan.');
+      }
+      state.prepare_checkpoint_version = state.schema_version === 2 ? 2 : 1;
       state.state = 'preparing'; event(state, 'upload_preparation_started'); await save(state);
       try {
-        state.prepared = await remote('prepare', { tool: TOOL, run_id: state.run_id, file: state.input.path, sha256: state.input.sha256, requested: state.requested });
+        state.prepared = await remote('prepare', { tool: state.tool, run_id: state.run_id,
+          ...(state.schema_version === 2 ? { input: state.input } : { file: state.input.path, sha256: state.input.sha256 }), requested: state.requested });
+        if (state.schema_version === 2 && state.prepared.moduleId !== state.tool) throw new Error('The prepared tool differs from the approved tool.');
         state.state = 'prepared';
         state.prepare_phase = 'verified'; state.message = null;
         const final = { args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific };
@@ -546,37 +764,102 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
       }
       return result;
     },
+    async save_result(options) {
+      const state = await load(options.run_id);
+      if (!['gsea_analysis', 'gsea_customize'].includes(state.tool) || !['result_ready', 'complete'].includes(state.state)) {
+        throw new Error('Complete a GSEA analysis before saving its result.');
+      }
+      const schema = await actions.inspect({ tool: 'gsea_plot' });
+      const candidates = recordOptions(schema);
+      const fuids = [...new Set([...(state.result?.downloads || []).map(item => item.fuid), state.history?.fuid].filter(Boolean))];
+      if (state.saved_result && options.fuid && options.fuid !== state.saved_result.fuid) throw new Error('This save attempt is bound to its original analysis result fuid.');
+      const sourceFuid = state.saved_result?.fuid || options.fuid || (fuids.length === 1 ? fuids[0] : null);
+      if (!sourceFuid || !fuids.includes(sourceFuid)) throw new Error('Choose an analysis result fuid from the actual returned task identifiers.');
+      // Some completed analyses already appear in the tool's returned record candidates.
+      const existing = candidates.find(record => record.moduleId === state.tool && record.recordId === sourceFuid);
+      if (existing) {
+        if (options.record_id && options.record_id !== existing.recordId) throw new Error('Choose the record_id associated with this analysis result.');
+        state.saved_result = { ...state.saved_result, status: 'saved', fuid: sourceFuid, name: existing.recordName,
+          record: existing, candidates: [existing], association: 'returned-record-matches-result',
+          before_record_ids: state.saved_result?.before_record_ids || candidates.map(item => item.recordId) };
+        state.message = null; event(state, 'existing_result_record_associated'); await save(state);
+        return publicRun(state);
+      }
+      if (!state.saved_result) {
+        const fuid = sourceFuid;
+        state.saved_result = { status: 'save_started', fuid, name: `${options.name || 'Xiantao GSEA'} ${state.run_id}`,
+          before_record_ids: candidates.map(item => item.recordId) };
+        event(state, 'result_save_started'); await save(state);
+        try {
+          await remote('save_result', { fuid, moduleId: state.tool, uuid: state.prepared.uuid, name: state.saved_result.name });
+          state.saved_result.status = 'saved';
+          event(state, 'result_save_response_received');
+        } catch (error) {
+          state.saved_result.status = 'save_unknown'; state.message = cleanMessage(error.message);
+          state.saved_result.error = state.message;
+          event(state, 'result_save_response_unknown');
+        }
+        await save(state);
+      }
+      const current = recordOptions(await actions.inspect({ tool: 'gsea_plot' }));
+      const matches = current.filter(record => record.recordName === state.saved_result.name &&
+        (!record.moduleId || record.moduleId === state.tool) && !state.saved_result.before_record_ids.includes(record.recordId));
+      state.saved_result.candidates = matches;
+      const record = options.record_id ? matches.find(item => item.recordId === options.record_id) : matches.length === 1 ? matches[0] : null;
+      if (options.record_id && !record) throw new Error('Choose a record_id from the saved result candidates.');
+      if (record) {
+        state.saved_result.record = record; state.saved_result.status = 'saved'; state.message = null;
+      } else if (state.saved_result.status !== 'saved') state.message = 'The result save outcome is unknown. Refresh the existing save to reconcile its records.';
+      await save(state);
+      return publicRun(state);
+    },
     async collect(options) {
       const state = await load(options.run_id);
-      if (state.state === 'complete') return publicRun(state);
-      if (state.state !== 'result_ready') throw new Error('The remote result is not complete. Resume it first.');
+      if (state.state === 'complete' && state.schema_version !== 2) return publicRun(state);
+      if (!['result_ready', 'complete'].includes(state.state)) throw new Error('The remote result is not complete. Resume it first.');
       try {
         const downloads = state.result?.downloads || [];
         let choices = downloads.map((item, index) => ({ ...item, selection_index: index + 1 }));
         if (options.items) {
           if (!Array.isArray(options.items) || options.items.some(index => !Number.isInteger(index) || index < 1 || index > choices.length)) throw new Error('items must contain valid 1-based download indexes.');
           choices = [...new Set(options.items)].map(index => choices[index - 1]);
-        } else choices = choices.filter(item => GRAPH_TYPES.has(normalizeDevice(item.device)));
+        } else if (state.schema_version !== 2) choices = choices.filter(item => GRAPH_TYPES.has(normalizeDevice(item.device)));
         if (!choices.length && state.result?.file) {
           const pathname = new URL(state.result.file).pathname;
           const device = normalizeDevice(path.extname(pathname).slice(1));
-          if (GRAPH_TYPES.has(device)) choices = [{ device, direct_url: state.result.file, label: 'figure', selection_index: 1 }];
+          if (GRAPH_TYPES.has(device) || state.schema_version === 2) choices = [{ device, direct_url: state.result.file, label: 'result', selection_index: 1 }];
         }
-        if (!choices.length) throw new Error('No supported graph artifact is available.');
+        if (!choices.length) throw new Error('No downloadable artifact is available.');
         const directory = path.join(runs, state.run_id, 'artifacts'); await fs.mkdir(directory, { recursive: true });
         state.artifacts ||= [];
         for (const item of choices) {
-          const device = normalizeDevice(item.device);
-          if (!GRAPH_TYPES.has(device)) throw new Error('The selected item is not a supported graph format.');
-          const name = `${String(item.selection_index).padStart(2, '0')}-figure.${device}`;
+          const device = normalizeDevice(item.device || '');
+          if (state.schema_version !== 2 && !GRAPH_TYPES.has(device)) throw new Error('The selected item is not a supported graph format.');
+          const prefix = String(item.selection_index).padStart(2, '0');
+          const descriptorId = digest(item);
+          const existing = state.artifacts.find(artifact => state.schema_version === 2 ? artifact.descriptor_id === descriptorId : artifact.name === `${prefix}-figure.${device}`);
+          if (existing) {
+            const saved = await fs.readFile(existing.path).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+            if (saved && crypto.createHash('sha256').update(saved).digest('hex') === existing.sha256) continue;
+            state.artifacts = state.artifacts.filter(artifact => artifact !== existing);
+          }
+          const temporary = path.join(directory, `${prefix}-download.part`);
+          const downloaded = await remote('download', { item, moduleId: state.tool, uuid: state.history ? '2d491694-8c8d-11ee-9409-00163e118c99' : state.prepared.uuid, output: temporary });
+          const fallback = GRAPH_TYPES.has(device) ? `figure.${device}` : `result.${/^[a-z0-9]{1,10}$/.test(device) ? device : 'bin'}`;
+          let filename = safeArtifactName(downloaded.file_name || downloaded.fileName || fallback);
+          if (GRAPH_TYPES.has(device) && normalizeDevice(path.extname(filename).slice(1)) !== device) {
+            filename = `${path.parse(filename).name || 'figure'}.${device}`;
+          } else if (!path.extname(filename) && /^[a-z0-9]{1,10}$/.test(device)) filename += `.${device}`;
+          const name = state.schema_version === 2 ? `${prefix}-${filename}` : `${prefix}-figure.${device}`;
+          const extension = normalizeDevice(path.extname(name).slice(1));
           const output = path.join(directory, name);
-          if (state.artifacts.some(artifact => artifact.name === name)) continue;
-          const temporary = `${output}.part`;
-          await remote('download', { item, moduleId: state.tool, uuid: state.history ? '2d491694-8c8d-11ee-9409-00163e118c99' : state.prepared.uuid, output: temporary });
           const bytes = await fs.readFile(temporary);
-          if (!validGraph(bytes, device)) { await fs.unlink(temporary); throw new Error('The downloaded file does not match the expected graph format.'); }
+          const graph = GRAPH_TYPES.has(extension);
+          if (!(graph ? validGraph(bytes, extension) : validData(bytes, extension))) { await fs.unlink(temporary); throw new Error('The downloaded file does not match the expected artifact format.'); }
           await fs.rename(temporary, output);
-          state.artifacts.push({ name, path: output, bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') });
+          state.artifacts.push({ name, path: output, bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+            ...(state.schema_version === 2 ? { descriptor_id: descriptorId, kind: graph ? 'figure' : 'data',
+              label: item.label, device: item.device, endpoint: item.endpoint, fuid: item.fuid, selection_index: item.selection_index } : {}) });
           event(state, 'artifact_collected'); await save(state);
         }
         state.state = 'complete'; state.message = null; event(state, 'completed'); await save(state);
@@ -602,7 +885,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
 }
 
 async function remoteWorker({ root, action, options }) {
-  const packageRoot = path.join(root, 'node_modules', '@helixlife-ai', 'xiantao');
+  const packageRoot = xiantaoPackageRoot(root);
   const manifest = await readJson(path.join(packageRoot, 'package.json'));
   if (manifest.version !== VERSION) throw new Error('The adapter requires xiantao 0.1.42.');
   const lib = name => import(pathToFileURL(path.join(packageRoot, 'dist', 'lib', `${name}.js`)).href);
@@ -630,21 +913,24 @@ async function remoteWorker({ root, action, options }) {
   const xiantao = await lib('xiantao');
   const plots = await lib('xiantao-plot');
   const getSchema = async () => {
+    const tool = toolId(options.tool);
     const storage = await lib('storage');
-    const menu = await xiantao.resolveToolMenuByCode(auth, await storage.resolveXiantaoToolProductUuid(), TOOL);
-    const schema = await xiantao.fetchAllPlotArgs(auth, { moduleId: TOOL, uuid: menu.uuid });
+    const menu = await xiantao.resolveToolMenuByCode(auth, await storage.resolveXiantaoToolProductUuid(), tool);
+    const schema = await xiantao.fetchAllPlotArgs(auth, { moduleId: tool, uuid: menu.uuid });
     return { menu, schema };
   };
   if (action === 'inspect') {
     const { menu, schema } = await getSchema();
-    return { module_id: TOOL, uuid: menu.uuid, route: menu.route, title: menu.title,
+    return { module_id: toolId(options.tool), uuid: menu.uuid, route: menu.route, title: menu.title,
       args_main: schema.args_main || [], args_specific: schema.args_specific || [], args_data: schema.args_data || [], notice: schema.notice || '' };
   }
   if (action === 'prepare') {
     const plot = await lib('plot');
-    return prepareWithCheckpoint({ root, options,
+    const prepare = options.input ? prepareInputsWithCheckpoint : prepareWithCheckpoint;
+    return prepare({ root, options,
       getSchema: async () => {
         const metadata = await getSchema();
+        if (options.input) return metadata;
         const inputs = await lib('tool-inputs');
         const fields = inputs.listXiantaoUploadFields(metadata.schema.args_data || []);
         if (fields.length !== 1) throw new Error('The current violin tool does not expose exactly one upload field.');
@@ -663,6 +949,7 @@ async function remoteWorker({ root, action, options }) {
     });
   }
   if (action === 'submit') return plots.submitXiantaoPlot(auth, options.prepared);
+  if (action === 'save_result') { await plots.saveXiantaoOutput(auth, options); return { saved: true }; }
   const history = await lib('history');
   if (action === 'history') {
     const records = []; let page = 1; let last = 1;
@@ -677,7 +964,7 @@ async function remoteWorker({ root, action, options }) {
     const resolved = options.item.direct_url ? { url: options.item.direct_url }
       : await plots.resolveXiantaoDownload(auth, { item: options.item, moduleId: options.moduleId, uuid: options.uuid });
     const download = await lib('download'); await download.downloadToPath(resolved.url, output);
-    return { saved: true };
+    return { saved: true, file_name: resolved.fileName || path.posix.basename(new URL(resolved.url).pathname) };
   }
   throw new Error('Unknown worker action.');
 }
@@ -688,7 +975,7 @@ async function runAction(action, options = {}) {
   return createAdapter({ root }).runAction(action, parameters);
 }
 
-module.exports = { runAction, createAdapter, resolveRoot, childEnvironment, cleanMessage, digest, inferHistory, validGraph, classifyAuthorization, snapshotInput, prepareWithCheckpoint };
+module.exports = { runAction, createAdapter, resolveRoot, childEnvironment, cleanMessage, digest, inferHistory, validGraph, classifyAuthorization, snapshotInput, prepareWithCheckpoint, prepareInputsWithCheckpoint };
 
 if (require.main === module) {
   (async () => {

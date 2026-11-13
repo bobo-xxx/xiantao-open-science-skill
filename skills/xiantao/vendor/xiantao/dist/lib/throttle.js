@@ -1,0 +1,1 @@
+const i=1100;let o=0;async function s(n=1100){const t=Math.max(0,n);if(t===0)return;const e=Date.now(),a=Math.max(e,o);o=a+t;const r=a-e;r>0&&await new Promise(T=>setTimeout(T,r))}function c(n=1100){const t=Math.max(0,n);if(t===0)return;const e=Date.now()+t;e>o&&(o=e)}export{i as DEFAULT_NETWORK_THROTTLE_MS,c as markNetworkComplete,s as waitForNetworkSlot};

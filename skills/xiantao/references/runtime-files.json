@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "dependencies": [
+    {
+      "name": "@helixlife-ai/xiantao",
+      "version": "0.1.42",
+      "license": "MIT",
+      "author": "helixlife-ai"
+    },
+    {
+      "name": "xlsx",
+      "version": "0.18.5",
+      "license": "Apache-2.0",
+      "author": "sheetjs"
+    }
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "bytes": 1083,
+      "sha256": "1b82cc61a64d025cba18aacd7e31f51e4e66710d7990ec83c12ca3ab41826546"
+    },
+    {
+      "path": "references/adapted-tools.json",
+      "bytes": 2906,
+      "sha256": "81a6826161e24d7020ac9b66675430811984edb79968afb84e864a29a346eb96"
+    },
+    {
+      "path": "scripts/adapter.cjs",
+      "bytes": 57313,
+      "sha256": "b3ed270141dc23eab4f41945f7121d9ce36ce7ae949c9553348bcebb026e1eb5"
+    },
+    {
+      "path": "scripts/runtime.cjs",
+      "bytes": 8629,
+      "sha256": "7fc1b2cd32cecf4607614aed918cfee31452bd90b9535ca40cf3cd61e1675438"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/auth.js",
+      "bytes": 2508,
+      "sha256": "6febd90f903a5c63cd118529043b5f436a969c1d112841ee45d467bb7e2aebc8"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/config.js",
+      "bytes": 3943,
+      "sha256": "b8d0a24e690d07b2e658b1ea460922163be5e8829a44ce429055f5d01b999422"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/constants.js",
+      "bytes": 615,
+      "sha256": "938b2967d2bbe1541f34600785fecea9cb35a2547d17b23452557a12fd63cf7a"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/debug.js",
+      "bytes": 1679,
+      "sha256": "788ef577e5cbd1620d2dee4ed25a66355e05482ff0c24a6ae605f7b4484eeadb"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/download.js",
+      "bytes": 799,
+      "sha256": "d7ecec9eb37a8840cef69b64c005fb9890dd7c66141f14b81a359ca5a8f6e9c4"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/encrypt.js",
+      "bytes": 171,
+      "sha256": "4d6e1707ec93891b4155c7e5efe17b62d23a1827ddfa478f36e323c690c98f3d"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/errors.js",
+      "bytes": 2231,
+      "sha256": "b538dca65f505ca477d96dc6ed09105e3b0abce2f5935d777965bcd368cb470a"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/history.js",
+      "bytes": 3393,
+      "sha256": "f40b26319ac9bd575a49b041e13011aba549d3eeeb80fca2dda468578cfb2974"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/http.js",
+      "bytes": 1072,
+      "sha256": "3596c0347309d4d472caf3f62b9363fef11d3905801ffd6b6c0b0d524222eb1a"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/json.js",
+      "bytes": 311,
+      "sha256": "6a5259f35e10a36af56c8fe2e885f2610f5caa23801202956e75b57b69d8e1da"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/open-url.js",
+      "bytes": 357,
+      "sha256": "46a8ed63a26f7486cd9123421fe9ec6c27d363ce13b9e5c5b00eb2bd9491b8f7"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/plot-schema.js",
+      "bytes": 357,
+      "sha256": "f4a042df90220093b4594db4bde150f145de92b45d0c7dc33d1a8ef2c5ef3382"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/plot.js",
+      "bytes": 3203,
+      "sha256": "e74b4bf7b1efce0c76b2e6caa480a990943fef0baa828a3aa2288dedfaf8c3dd"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/storage.js",
+      "bytes": 2755,
+      "sha256": "e6547d141ec31da0fc8adc65dff12258d955db31ea5e7b4b6f374dacfdc72de4"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/throttle.js",
+      "bytes": 360,
+      "sha256": "da6bbf1eb0696ce930d62b9e1b5206c85c7ed765ab8a009e64987716a1863079"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/tool-inputs.js",
+      "bytes": 2439,
+      "sha256": "54942a54088649f5703a9b610bed6458176b573ed79790c66a387a5e449bc09d"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/xiantao-plot.js",
+      "bytes": 3352,
+      "sha256": "4f9f1139355caa61c760e28815fc5c95d606e2e9eb2db64a165e7fe2c5a37112"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/xiantao.js",
+      "bytes": 3747,
+      "sha256": "9a6a6c2ba4f9d052f89fa200eb1310cedf30c4dd69b4eaa90e2b8d3e4840cb7f"
+    },
+    {
+      "path": "vendor/xiantao/package.json",
+      "bytes": 129,
+      "sha256": "53d4cac1ec5e9041f5115b6eb8c09cc2978014bc01f8c4b4bf52bf65d6a168a2"
+    },
+    {
+      "path": "vendor/xlsx/LICENSE",
+      "bytes": 11355,
+      "sha256": "4d2a38ac35cda06a555c84074a819d413339cd3691b822cae50f8f322fe01f64"
+    },
+    {
+      "path": "vendor/xlsx/package.json",
+      "bytes": 116,
+      "sha256": "5dffab04cb1efbe52c3eefd33a55a900200649143268fbbb1cb29ce453f834f1"
+    },
+    {
+      "path": "vendor/xlsx/xlsx.cjs",
+      "bytes": 881727,
+      "sha256": "c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99"
+    }
+  ],
+  "warnings": [
+    "The installed @helixlife-ai/xiantao@0.1.42 package declares MIT and contains no LICENSE file."
+  ]
+}

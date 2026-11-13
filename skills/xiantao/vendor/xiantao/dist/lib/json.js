@@ -1,0 +1,1 @@
+function c(e){return typeof e=="object"&&e!==null&&!Array.isArray(e)}function s(e,...n){const r=structuredClone(e);for(const t of n)u(r,t);return r}function u(e,n){for(const[r,t]of Object.entries(n)){const o=e[r];if(c(o)&&c(t)){u(o,t);continue}e[r]=structuredClone(t)}}export{s as deepMerge,c as isJsonObject};

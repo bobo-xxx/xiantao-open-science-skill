@@ -1,23 +1,124 @@
 {
-  "schema_version": 1,
-  "scope": "internal-prototype",
+  "schema_version": 2,
+  "scope": "open-science-skill",
   "tools": [
     {
       "id": "violin_flat",
       "title": "Raincloud plot",
-      "purpose": "Generate raincloud plots from a local Excel file authorized for upload by the user",
+      "purpose": "Visualize grouped numeric data as raincloud plots",
       "input": {
-        "source": "local-xlsx",
+        "sources": [
+          "local-file",
+          "demo"
+        ],
+        "fields": [
+          "main"
+        ],
         "schema_source": "authenticated-dynamic-inspect-and-prepare"
       },
-      "fixture": {
-        "path": "assets/synthetic.xlsx",
-        "data_kind": "synthetic",
-        "candidate_columns": ["group", "value"],
-        "schema_validation": "pending-authenticated-inspection"
+      "outputs": [
+        "service-returned-figure-and-data-files",
+        "skill-side-run-record"
+      ],
+      "verification": "remote-validated",
+      "verified_input_sources": [
+        "local-file"
+      ],
+      "observed_output_formats": [
+        "pdf",
+        "tiff",
+        "xlsx",
+        "zip"
+      ]
+    },
+    {
+      "id": "gsea_analysis",
+      "title": "GSEA analysis",
+      "purpose": "Analyze a ranked molecule list using a built-in gene-set collection",
+      "input": {
+        "sources": [
+          "local-file",
+          "demo"
+        ],
+        "fields": [
+          "main"
+        ],
+        "schema_source": "authenticated-dynamic-inspect-and-prepare"
       },
-      "outputs": ["downloaded-figure-files", "skill-side-run-record"],
-      "verification": "remote-execution-pending"
+      "outputs": [
+        "service-returned-data-and-figures",
+        "saved-analysis-record",
+        "skill-side-run-record"
+      ],
+      "verification": "remote-validated",
+      "verified_input_sources": [
+        "local-file",
+        "demo"
+      ],
+      "observed_output_formats": [
+        "xlsx",
+        "docx",
+        "zip"
+      ]
+    },
+    {
+      "id": "gsea_plot",
+      "title": "GSEA enrichment plot",
+      "purpose": "Plot selected pathways from a saved GSEA analysis record",
+      "input": {
+        "sources": [
+          "saved-record"
+        ],
+        "fields": [
+          "main"
+        ],
+        "schema_source": "authenticated-dynamic-inspect-and-prepare"
+      },
+      "outputs": [
+        "figure-files",
+        "skill-side-run-record"
+      ],
+      "verification": "remote-validated",
+      "verified_input_sources": [
+        "saved-record"
+      ],
+      "observed_output_formats": [
+        "pdf",
+        "tiff",
+        "xlsx",
+        "docx",
+        "zip"
+      ]
+    },
+    {
+      "id": "gsea_customize",
+      "title": "Custom gene-set GSEA",
+      "purpose": "Analyze a ranked molecule list against a user-provided gene-set matrix",
+      "input": {
+        "sources": [
+          "named-local-files",
+          "demo"
+        ],
+        "fields": [
+          "gene_set",
+          "data"
+        ],
+        "schema_source": "authenticated-dynamic-inspect-and-prepare"
+      },
+      "outputs": [
+        "service-returned-data-and-figures",
+        "saved-analysis-record",
+        "skill-side-run-record"
+      ],
+      "verification": "remote-validated",
+      "verified_input_sources": [
+        "named-local-files"
+      ],
+      "observed_output_formats": [
+        "xlsx",
+        "docx",
+        "zip"
+      ]
     }
   ]
 }

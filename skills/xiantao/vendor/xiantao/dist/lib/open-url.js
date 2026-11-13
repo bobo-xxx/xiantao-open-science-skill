@@ -1,0 +1,1 @@
+import{spawnSync as r}from"node:child_process";async function o(e){const n=t(e);return n?r(n.file,n.args,{stdio:"ignore"}).status===0:!1}function t(e){switch(process.platform){case"darwin":return{file:"open",args:[e]};case"linux":return{file:"xdg-open",args:[e]};case"win32":return{file:"cmd",args:["/c","start","",e]};default:return}}export{o as openUrl};

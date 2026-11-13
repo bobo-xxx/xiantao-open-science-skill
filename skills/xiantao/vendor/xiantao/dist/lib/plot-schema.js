@@ -1,0 +1,1 @@
+function r(n){const o={};for(const e of n??[]){const i={};for(const t of e.form??[]){const c={value:t.default_value??""};t.options&&(c.options=t.options),i[t.key]=c}o[e.key]=i}return o}function f(n){const o={};for(const e of n??[])o[e.key]=structuredClone(e.default_value??"");return o}export{r as buildArgsMainFromSchema,f as buildArgsSpecificFromSchema};

@@ -1,33 +1,35 @@
-# Xiantao internal prototype workflow
+# Xiantao analysis workflow
 
 ## Environment and entry points
 
-This prototype runs Node.js through `repl_execute` in AIPOCH Open-Science 1.2.1. The host bridge signatures below come from the installed application's self-awareness documentation and implementation. Use the trial validation records for observed session behavior. `install-skill` writes `runtime-root.json` into the skill root. Its `root` points to the project directory containing the dependencies and source code. The adapter resolves dependencies from that location and uses its own Xiantao configuration and run directories.
+Run Node.js through the actual `repl_execute` in AIPOCH Open-Science. The host bridge signatures below were verified with version 1.2.1. The installed Skill contains the adapter, Xiantao CLI 0.1.42 libraries, and the standalone xlsx 0.18.5 parser. `scripts/runtime.cjs` reads the text resources listed in `references/runtime-files.json` through `host.skills.read`, verifies their byte counts and SHA-256 values, and materializes them in a dedicated Notebook-managed directory.
 
 Run `doctor` to inspect paths and versions, then `status` to check Xiantao authorization. When authorization is needed, `login` returns a link. Let the user authorize their own Xiantao account, then check `status` again.
 
-Use the project launcher's `model-setup` action to open the sandbox UI. The user selects a framework and model provider, configures their credentials, and completes setup. See `docs/VALIDATION.md` in the project root for observed results. Use actual `doctor` and `status` results for each run.
+Use the active Session's configured framework and model. Obtain the Notebook-managed working directory from `process.cwd()` inside `repl_execute`. Runtime configuration, input snapshots, task state, and collected files are stored under the materialized root's `.sandbox` directory. Reuse that root when resuming a run.
 
-Call the host's `list_authorized_directories({})` and inspect its `directories`. The project directory containing the program and dependencies needs `ro` access. The project's `.sandbox` directory needs `rw` access. Complete any missing directory authorization through the application UI, then continue. Use the returned directories and `access` values.
+At Session creation or resume, call the host's `list_authorized_directories({})` before the first local file operation and inspect its `directories` and `access` values. Reuse the Session's existing access to its Notebook-managed directory. For an explicit input path or an actual directory-access error, resolve the affected directory's read or write authorization through the application UI, then continue the same task.
 
-Read skill content with `host.skills.read`, write it into the current Session's writable working directory, and load it through CommonJS. Read `runtime-root.json` from the installed skill.
+Read the installed loader through `host.skills.read`, write it into a temporary directory under the current Notebook working directory, and load it through CommonJS.
 
 ```js
 var path = require('node:path');
 var fs = require('node:fs');
-var adapterSource = await host.skills.read('xiantao', 'scripts/adapter.cjs');
-var metadataSource = await host.skills.read('xiantao', 'runtime-root.json');
-var runtimeRoot = JSON.parse(metadataSource.content).root;
-var localDir = fs.mkdtempSync(path.join(process.cwd(), 'xiantao-skill-'));
-var adapterPath = path.join(localDir, 'adapter.cjs');
-fs.writeFileSync(adapterPath, adapterSource.content, 'utf8');
+var loaderSource = await host.skills.read('xiantao', 'scripts/runtime.cjs');
+var loaderDir = fs.mkdtempSync(path.join(process.cwd(), 'xiantao-loader-'));
+var loaderPath = path.join(loaderDir, 'runtime.cjs');
+fs.writeFileSync(loaderPath, loaderSource.content, 'utf8');
+var runtime = require(loaderPath);
+var materialized = await runtime.materialize(host.skills, path.join(process.cwd(), 'xiantao-runtime'));
+var runtimeRoot = materialized.root;
+var adapterPath = materialized.adapter_path;
 var adapter = require(adapterPath);
 var run = (action, options = {}) => adapter.runAction(action, { ...options, root: runtimeRoot });
 var result = await run('doctor');
 console.log(JSON.stringify(result));
 ```
 
-Use `run(action, options)` for subsequent actions. It supplies `root` from trusted installation metadata on each call. When the project source directory is authorized, its adapter can also be loaded directly with `require`. For a separate process, use `child_process` with the materialized script.
+Use `run(action, options)` for subsequent actions. It supplies the materializer's returned `root` on every call. Materialization returns `root`, `adapter_path`, `manifest_sha256`, `file_count`, and `changed_files`. On reuse it checks the installed resources and the materialized files, then refreshes managed files whose previous contents still match the recorded inventory. Resolve a reported local resource modification before continuing an update. For a separate process, use `child_process` with the materialized adapter.
 
 ```js
 var cp = require('node:child_process');
@@ -45,16 +47,59 @@ CommonJS calls return the result object directly. The CLI returns `{ "ok": true,
 
 Prefer the exact Version ID attached to the current request. To find a file, call `await host.artifacts(options)` inside `repl_execute`. Query by `versionId`, or by `filename` with `exact: true`. Each item in the returned `artifacts` contains `filename`, `latestVersionId`, `sessionId`, and `isUserUpload`. The list covers the current Project. Match the selected upload and version to the user's request. Ask the user to choose when candidates are ambiguous.
 
-Call `await host.artifactPath(versionId)` for the selected Version. Pass its read-only absolute local path as `plan.file`. If attachment resolution fails, report and resolve the actual error before creating a plan. An explicit user-provided local path can be used after checking read authorization.
+Call `await host.artifactPath(versionId)` for each selected Version. Use its read-only absolute local path in the named `input.files` slot described below. The legacy `plan.file` entry remains available for a single file. If attachment resolution fails, report and resolve the actual error before creating a plan. An explicit user-provided local path can be used after checking read authorization.
 
 ## Starting an analysis
 
 When the user simply asks to use the Xiantao skill for analysis, organize the remaining steps proactively.
 
 1. Locate the input from the current attachments or an explicit local path. Ask for a file selection when the file is missing or its version is ambiguous. Read the input when the selection is already clear.
-2. Ask about the analysis goal when it is unclear, using the file layout as context. The currently adapted module is `violin_flat`, which generates raincloud plots from grouped numeric data. When the user explicitly requests a raincloud plot, proceed to input checks. For other goals, explain the actual adaptation scope and clarify the request.
+2. Call `catalog` to discover the adapted tools. Ask about the analysis goal when it is unclear, using the input layout as context. Select a raincloud plot, GSEA analysis, custom gene-set analysis, or a plot from saved GSEA results. Apply an explicit goal directly. For GSEA, establish whether the request includes downstream plotting and obtain species or identifier context when needed to select the gene set.
 3. Follow the environment and entry point instructions to check the account, data contents, and current schema. When no parameter strategy is given, offer "Use default parameters", "Edit main parameters", and "Edit detailed parameters". Explain that the task will process the selected file in the Xiantao cloud and deliver the results. Apply explicit values or a chosen default strategy directly. Ask for missing information that affects the result.
 4. Expand parameters according to the user's choice. Once the requested changes have been collected, or the user chooses the current settings, show the plan summary and continue under the execution authorization and preview rules. In group editing, provide an action to finish editing with the current settings. Label it "Start analysis with current settings" or "Generate parameter preview" according to the task's intent.
+
+## Inputs and tool selection
+
+Fetch current metadata with `inspect({ tool })` before planning. Use the current input keys, extensions, size limits, required fields, and parameter choices. Match the selected files to their named slots.
+
+| Tool | Input | Expected layout or selection |
+| --- | --- | --- |
+| `violin_flat` | Upload in `main`, or an available service example | Grouped numeric data according to the current schema |
+| `gsea_analysis` | Upload in `main`, or an available service example | Two columns containing molecule identifiers and ranking values, such as log fold changes |
+| `gsea_customize` | Uploads in `gene_set` and `data`, or an available service example | Gene-set matrix with one named set per column, plus a two-column molecule and ranking list with matching identifiers |
+| `gsea_plot` | A saved result in record slot `main` | The exact `record_id` returned by current inspection |
+
+The observed GSEA upload schema accepts XLSX, CSV, or TXT for the ranked list. The custom gene-set matrix accepts CSV or TXT. Inspect the current schema for the run's actual limits and format instructions.
+
+Use one of these plan input forms and add `args_main` or `args_specific` as needed.
+
+```js
+await run('plan', {
+  tool: 'gsea_analysis',
+  input: { kind: 'upload', files: { main: '/absolute/path/ranked-genes.xlsx' } },
+});
+
+await run('plan', {
+  tool: 'gsea_customize',
+  input: {
+    kind: 'upload',
+    files: {
+      gene_set: '/absolute/path/gene-sets.csv',
+      data: '/absolute/path/ranked-genes.xlsx',
+    },
+  },
+});
+
+await run('plan', { tool: 'gsea_analysis', input: { kind: 'demo' } });
+
+await run('plan', {
+  tool: 'gsea_plot',
+  input: { kind: 'record', key: 'main', record_id: selectedRecordId },
+  args_main: selectedPlotParameters,
+});
+```
+
+Use a service example when the user requests a demonstration. A missing user file requires input selection. For record inputs, show the available names, source modules, and times and resolve an ambiguous selection with the user. Keep the selected record identity throughout preparation and execution. Existing single-file calls such as `plan({ file })` continue to select `violin_flat`.
 
 ## Action sequence
 
@@ -63,16 +108,18 @@ When the user simply asks to use the Xiantao skill for analysis, organize the re
 | `doctor` | `{}` | Dependencies, versions, and configuration directories |
 | `login` | `{}` | Actual link for the user to complete authorization |
 | `status` | `{}` | Whether the current Xiantao account is authorized |
-| `inspect` | `{ "tool": "violin_flat" }` | Current dynamic input and parameter information |
-| `plan` | `{ "file": "absolute-local-xlsx-path", "tool": "violin_flat", "args_main": {}, "args_specific": {} }` | `run_id`, `approval_digest`, file summary, planned parameters, and expected outputs |
+| `catalog` | `{}` | Adapted tools, purposes, input modes, and verification status |
+| `inspect` | `{ "tool": "selected-tool-id" }` | Current dynamic input, record candidates, and parameter information |
+| `plan` | `{ "tool": "selected-tool-id", "input": { "kind": "upload", "files": { "main": "absolute-local-path" } }, "args_main": {}, "args_specific": {} }` | `run_id`, `approval_digest`, input summary, planned parameters, and expected outputs |
 | `approve` | `{ "run_id": "returned-run-id", "digest": "approval_digest", "stage": "plan" }` | User's execution request and parameter choices are associated with this plan |
-| `prepare` | `{ "run_id": "same-run-id" }` | Input uploaded, with `final_parameters`, `submit_digest`, and `requires_confirmation` returned |
+| `prepare` | `{ "run_id": "same-run-id" }` | Selected input prepared, with `final_parameters`, `submit_digest`, and `requires_confirmation` returned |
 | `approve` | `{ "run_id": "same-run-id", "digest": "submit_digest", "stage": "submit" }` | User's confirmation of changed actual parameters is recorded when required |
 | `submit` | `{ "run_id": "same-run-id" }` | Prepared parameter snapshot submitted, or an outcome retained for inspection |
 | `resume` | `{ "run_id": "same-run-id", "wait": true }` | Existing task tracked, with current remote status and task association returned |
-| `collect` | `{ "run_id": "same-run-id" }` | Downloaded figure files and redacted run record |
+| `collect` | `{ "run_id": "same-run-id" }` | Downloaded figure or data files and redacted run record |
+| `save_result` | `{ "run_id": "analysis-run-id" }` | GSEA saving status and its association with refreshed saved-record candidates |
 
-Use the fields and valid values returned by the current `inspect` for `args_main` and `args_specific`. Empty objects let the adapter merge the actual schema defaults. Display those values in the plan presented to the user. The current dynamic schema has confirmed a categorical first column and numeric second column. The fixture's `group` and `value` columns match that layout. Actual input validation is still performed after upload.
+Use the fields and valid values returned by the current `inspect` for `args_main` and `args_specific`. Empty objects let the adapter merge the actual schema defaults. Display those values in the plan presented to the user. Check the input against the selected tool's instructions. Uploaded inputs also receive the service's validation during preparation.
 
 An `args_main` field can use a raw value, such as `{ "point": { "width": 0 } }`, or a wrapped value, such as `{ "point": { "width": { "value": 0 } } }`. The adapter merges both into field objects with `value`, preserving the schema's choice metadata. `args_specific` uses raw field values.
 
@@ -84,14 +131,14 @@ Use the current request and previously confirmed choices to identify the editing
 | --- | --- |
 | Use defaults, restore defaults | Create or update the snapshot with the current schema defaults, show the plan, and continue to execution or preview according to the task intent |
 | Keep current settings | Preserve the current snapshot, summarize the adopted values, and continue to execution or preview according to the task intent |
-| Main parameters, common settings | Show current plot components, orientation, titles, colors, dimensions, and fonts, then ask about the requested changes |
+| Main parameters, common settings | Show the selected tool's main analysis or plotting settings, then ask about the requested changes |
 | Detailed parameters, advanced settings | List every current schema group and its field count, let the user select a group, then display and edit all fields in that group |
 | All parameters, show everything | Display the full current value table directly, then edit the fields or groups the user specifies |
 | An explicit item, such as dimensions or box width | Locate the matching schema field, show its current value, and apply the requested change |
 
-Main parameters are a presentation grouping. Their fields still come from the current tool schema. Common raincloud settings include `box.show`, `errorbar.show`, `line.show`, `theme.is_rev`, `title`, layer colors, `figure`, and `theme.size`. Detailed parameters use the `args_main` groups and `args_specific` returned by `inspect`. They cover available outlines, opacity, point shapes, jitter, box width, error bar types, legends, and axes. For "show everything", display the full current value table. For field-by-field configuration, continue through the groups until the user finishes editing or all groups have been handled.
+Main parameters are a presentation grouping. Their fields come from the current tool schema. For raincloud plots, show the plot components, orientation, titles, colors, dimensions, and fonts. For GSEA analysis, show the available species and gene-set choices, ranking-input context, and analysis settings. For custom gene sets, show both file assignments and analysis settings. For GSEA plots, show the saved record, pathway selection, and main figure settings. Detailed parameters use every `args_main` group and `args_specific` returned by `inspect`. For "show everything", display the full current value table. For field-by-field configuration, continue through the groups until the user finishes editing or all groups have been handled.
 
-Collect choices in batches through the host's `ask_user_question`. Each call supports 1–3 questions. Wait for each batch of answers before continuing. Use `single-select` or `multi-select` for each question, with 2–16 unique, nonempty options. Let the user's editing intent determine the question scope. Apply values already provided by the user directly. Present English field labels, current values, and units. Derive enum choices from the schema and use grouping or pagination for more than 16 choices. Map English presentation labels back to the exact original schema keys and values when invoking the adapter. Preserve user-entered titles and labels.
+Collect choices in batches through the host's `ask_user_question`. Each call supports 1–3 questions. Wait for each batch of answers before continuing. Use `single-select` or `multi-select` for each question, with 2–16 unique, nonempty options. Let the user's editing intent determine the question scope. Apply values already provided by the user directly. Present field labels in the response language, with current values and units. Derive enum choices from the schema and use grouping or pagination for more than 16 choices. Map displayed labels back to the exact original schema keys and values when invoking the adapter. Preserve user-entered titles and labels.
 
 Collect numbers, titles, colors, and other custom values through the UI's custom text input or the conversation. Mark numeric examples as customizable. Parse answers into the schema's actual types and check ranges, units, and formats. Map option labels to actual field values, preserving the meanings of `false`, `0`, and empty strings. Use the UI's built-in custom input, agent-choice, and skip controls. A skipped item retains its existing value. Continue execution within the user's actual authorization.
 
@@ -103,18 +150,18 @@ The initial analysis request, file selection, and subsequent parameter answers t
 
 For requests such as "only show the parameters", "make a plan first", or "wait for my confirmation before executing", complete `inspect` and `plan`, then stop at the requested preview stage and wait for a reply. Interpret individual parameter selections, feasibility discussions, and preview requests in the context of the complete task request.
 
-Before calling `approve`, display the local filename and summary, Xiantao `violin_flat`, the known grouping and numeric columns, statistical and plotting parameters, the Xiantao cloud upload destination, expected figure files, and the skill-side run record. Associate the existing request and choices with this `run_id` and digest.
+Before calling `approve`, display the selected tool, input mode, local file summaries or saved-record identity, relevant columns, adopted parameters, Xiantao cloud processing destination, expected output types, and skill-side run record. Associate the existing request and choices with this `run_id` and digest. For an analysis-and-plot request, explain the result-saving and downstream plotting steps as part of that task.
 
 When additional execution confirmation is needed, use the host's actual `ask_user_question` with the following structure. Include the actual `run_id`, summary, and association with the displayed plan in the question. If the result is pending, end the current turn and continue after the user responds.
 
 ```json
 {
   "questions": [{
-    "question": "Upload this file to Xiantao and generate the raincloud plot using the plan shown above?",
+    "question": "Run the Xiantao analysis using the inputs and parameters shown above?",
     "header": "Execution",
     "kind": "single-select",
     "options": [
-      { "label": "Run analysis", "description": "Upload this file and execute with the displayed parameters" },
+      { "label": "Run analysis", "description": "Process the selected inputs with the displayed parameters" },
       { "label": "Adjust plan", "description": "Change the file or parameters, then preview again" }
     ]
   }]
@@ -125,27 +172,62 @@ Reuse execution authorization that covers the current task. When `prepare` retur
 
 After preparation and before submission, the user can request parameter changes. Call `prepare` with the changes in `args_main` or `args_specific` to update the parameter snapshot for the uploaded input. Show the updated `final_parameters`. Use the new `submit_digest` to record submission authorization based on the existing execution request and current parameter choices.
 
+### Saving and plotting GSEA results
+
+For an analysis-only request, collect and deliver the analysis outputs. For a request that includes GSEA plotting, complete the following sequence under the same task authorization.
+
+Read collected spreadsheets with the packaged parser and a file Buffer. The `fs` binding in the entry-point example is `node:fs`, whose synchronous read returns the required Buffer.
+
+```js
+var xlsx = require(path.join(runtimeRoot, 'vendor', 'xlsx', 'xlsx.cjs'));
+var workbook = xlsx.read(fs.readFileSync(collectedTablePath), { type: 'buffer', dense: true });
+var rows = xlsx.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+```
+
+`collectedTablePath` is the actual XLSX artifact path returned by `collect`. For asynchronous reads with `node:fs`, use `await fs.promises.readFile(collectedTablePath)` to obtain the Buffer.
+
+1. Complete the analysis and inspect its actual result files. Collect available analysis outputs and read the relevant result table when selecting pathways.
+2. Call `save_result({ run_id: analysisRunId })`. The adapter associates an existing record when the current schema explicitly returns its identity for this analysis result. A new save uses a name ending in the local run identifier. An optional `name` supplies a custom prefix. When several result identifiers are available, pass the selected actual analysis identifier as `fuid`. Inspect the returned `saved_result` before continuing.
+3. Refresh the saved records with `inspect({ tool: 'gsea_plot' })`. Use the record associated with the analysis run. When candidates remain ambiguous, show their names, source modules, and times and ask the user to select. If a save response was lost, continue reconciling the existing save attempt and its actual candidates.
+4. Select pathway IDs from the analysis outputs or the user's explicit choices. Ask for pathway IDs when the available result does not establish the selection. Treat the plot schema's example pathway value as a display default until it has been matched to the selected result.
+5. Create a separate `gsea_plot` plan with the exact selected `record_id` in `input` and the pathway IDs in the current schema's matching parameter field. Follow the same parameter editing and execution flow. Retain both run identifiers for delivery.
+6. Collect and publish the analysis and plot outputs with their respective records. Describe the selected saved record and pathways in the final summary.
+
+The analysis result's `fuid` identifies the output used by the save operation. The plotting input's `record_id` comes from the refreshed record candidates. Preserve each value in its own role. A run's saved-result status and its artifact-collection status describe separate parts of the workflow, so verify both for the requested task.
+
+`saved_result` contains `status`, `name`, `fuid`, `record`, and `candidates`. A selected `record` has `key`, `label`, `moduleId`, `moduleName`, `recordId`, `recordName`, and `time`. Pass its `recordId` as the plotting plan's `input.record_id`. Resolve several matching candidates by showing them to the user, then call `save_result({ run_id: analysisRunId, record_id: chosenRecordId })` to associate that candidate.
+
+| Saving status | Next action |
+| --- | --- |
+| `saved` with a selected `record` | Plan the requested plot using that record |
+| `saved` with `record` set to `null` | Call `save_result` again to refresh its record association as the saved record becomes available |
+| `save_started` or `save_unknown` | Call `save_result` again to reconcile the existing attempt and inspect matching candidates |
+
+Repeated `save_result` calls refresh and reconcile the existing save attempt. Retain the original analysis run while resolving a delayed record or uncertain response.
+
 ### Recovery and collection
 
 Check progress with `resume` on the same `run_id`. The main workflow uses `wait: true`, polling every 5 seconds for up to 10 minutes. Run this `repl_execute` with `background: true` and retrieve its result using the actual host-provided run identifier. A timeout returns `wait_timed_out: true` with recoverable state. Continue querying the original task afterward. Omit `wait` for a single status check.
 
 When the submission outcome is unclear, query and match remote history first. If the adapter cannot associate a unique task, report its state and candidates to the user. After user verification, restore the association with `{ "run_id": "original-run-id", "fuid": "verified-remote-id" }`.
 
-Uploads and downloads follow the original behavior of Xiantao CLI 0.1.42. `collect` uses the download links returned by the service. By default, download all supported figure files for the run. Supported formats include PDF, PNG, SVG, TIFF, JPEG, and EPS. To select files, pass an `items` array using one-based indices from the actual output list. After downloading, check file existence, format, and hashes, then deliver the source information from the redacted record. Describe access behavior according to the run record.
+Uploads and downloads follow the original behavior of Xiantao CLI 0.1.42. `collect` uses the download links returned by the service. Collect the actual figure and data outputs exposed by the run. Figure formats include PDF, PNG, SVG, TIFF, JPEG, and EPS. Determine analysis-data formats from the actual download descriptors and returned filenames. Preserve their labels and identities in the run record. To select files, pass an `items` array using one-based indices from the actual output list. After downloading, check file existence, format where identified, and hashes, then deliver the source information from the redacted record.
 
-Actual figure paths are in `artifacts[].path`. Remote task identifiers are in `remote_task_ids`. The redacted record is stored under `doctor.root` at `.sandbox/runs/<run_id>/record.json`. Internal `state.json` supports recovery. Use `record.json` for shared delivery.
+Actual result-file paths are in `artifacts[].path`. Remote task identifiers are in `remote_task_ids`. The redacted record is stored under `doctor.root` at `.sandbox/runs/<run_id>/record.json`. Internal `state.json` supports recovery. Use `record.json` for shared delivery. Continue existing runs through the adapter so their recorded input identity, parameters, and checkpoints remain associated.
 
 ### Common interruptions
 
 - When `status.authorized` is false, handle the actual `reason`. `missing_token`, `expired_token`, or `rejected` requires user authorization. `authorization_pending` means an existing authorization flow is awaiting completion. For `service_error` or `check_failed`, investigate the actual service or check failure, then query status again.
 - If `inspect` or another action returns an authorization, membership, or network error, retain the actual cause and resolve the corresponding issue. Check authorization and input schema separately.
 - If a file is unreadable, has the wrong format, or its confirmed SHA-256 changes, resolve the input issue and create a new plan.
+- For a multi-file preparation failure, retain the same run so completed uploads can be reused. An upload with an unknown outcome requires resolution of that attempt before proceeding.
+- If saved-result candidates are empty, inspect the analysis completion and saving status. If saving is uncertain, reconcile the existing attempt and report any unresolved association.
 - If `prepare` or `submit` fails, inspect the current run state. Recover task association through `resume` once remote submission has begun. Use a new plan for input changes before confirmation.
 - If `collect` reports that the task is unfinished, continue querying the existing task. On download failure, preserve downloaded artifacts and inspect the failed items.
 
 ## Delivering artifacts to Open-Science
 
-Check host read authorization for the figure and record directories. In an actual `repl_execute`, use `node:fs` to copy downloaded figures and `record.json` into the current Session working directory and verify the copied hashes. The host uses this REPL's file operations to verify artifact provenance. Publish these copies and use the actual copying REPL's runId as `producerRunId`. Then call the host's actual `write_artifact_file` with the following argument structure.
+Check host read authorization for the result-file and record directories. In an actual `repl_execute`, obtain the Notebook-managed Session working directory with `process.cwd()`. Use `node:fs` to copy downloaded files and `record.json` there and verify the copied hashes. Use distinct destination filenames for different analysis and plotting runs. The host uses this REPL's file operations to verify artifact provenance. Publish these copies and use the actual copying REPL's runId as `producerRunId`. Then call the host's actual `write_artifact_file` with the following argument structure.
 
 ```json
 {
@@ -163,7 +245,9 @@ Publish the shareable run record in the same way, using its actual filename and 
 
 ## Trial validation
 
-Use `assets/synthetic.xlsx` first to validate authorization, input checks after upload, submission, recovery, figure downloads, and host delivery. The observations are artificial. The workbook contains two groups and 24 rows, and its column layout has passed dynamic schema inspection. Check the current fields and final parameters during actual execution.
+The package includes `assets/synthetic.xlsx`, a raincloud fixture containing two artificial groups and 24 rows. Upload that workbook as a Session attachment and resolve it with `host.artifactPath(versionId)` for a regression. `host.skills.read` exposes UTF-8 text resources, and the runtime manifest covers the executable text resources. Obtain binary workbook input through the attachment path. Check the current fields and final parameters during execution.
+
+For GSEA, use the service's public examples to validate analysis, result saving, exact record selection, plotting, and host delivery. Validate local single-file uploads and the two named uploads for custom gene sets using suitable public examples. Inspect the available pathway IDs before plotting. Capture the actual output types returned by each tool and update verification status from completed execution and delivery.
 
 Acceptance covers the client integration through existing interfaces, including correct tool selection, valid input and parameters, task handling, recovery, and usable delivered files. Record the metadata those interfaces actually return.
 
