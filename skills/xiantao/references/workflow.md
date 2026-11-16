@@ -53,14 +53,30 @@ Call `await host.artifactPath(versionId)` for each selected Version. Use its rea
 
 When the user simply asks to use the Xiantao skill for analysis, organize the remaining steps proactively.
 
-1. Locate the input from the current attachments or an explicit local path. Ask for a file selection when the file is missing or its version is ambiguous. Read the input when the selection is already clear.
-2. Call `catalog` to discover the adapted tools. Ask about the analysis goal when it is unclear, using the input layout as context. Select a raincloud plot, GSEA analysis, custom gene-set analysis, or a plot from saved GSEA results. Apply an explicit goal directly. For GSEA, establish whether the request includes downstream plotting and obtain species or identifier context when needed to select the gene set.
-3. Follow the environment and entry point instructions to check the account, data contents, and current schema. When no parameter strategy is given, offer "Use default parameters", "Edit main parameters", and "Edit detailed parameters". Explain that the task will process the selected file in the Xiantao cloud and deliver the results. Apply explicit values or a chosen default strategy directly. Ask for missing information that affects the result.
+1. Establish the analysis goal from the request and any attached data. Ask about the goal when it is unclear. Search `catalog` for suitable tools, then use `inspect` to obtain the selected tool's current input requirements and parameters.
+2. Select the input mode from that schema. Resolve attachments or explicit paths for uploads, a dataset for cloud analysis, or an actual saved record for record-based tools. Use a service example for a requested demonstration. Parameter-only tools use `none`. Ask for a choice when an input is missing or ambiguous.
+3. Follow the environment and entry point instructions to check the account, data contents, and current schema. When no parameter strategy is given, offer "Use default parameters", "Edit main parameters", and "Edit detailed parameters". Explain the selected input and the Xiantao cloud analysis, then deliver the requested results. Apply explicit values or a chosen default strategy directly. Prepare the selected input before requesting dynamic choices that depend on it. Ask for missing information that affects the result.
 4. Expand parameters according to the user's choice. Once the requested changes have been collected, or the user chooses the current settings, show the plan summary and continue under the execution authorization and preview rules. In group editing, provide an action to finish editing with the current settings. Label it "Start analysis with current settings" or "Generate parameter preview" according to the task's intent.
+
+## Tool discovery
+
+The installed `references/adapted-tools.json` is the bundled tool index. Search it for the user's goal and inspect the selected tool online for its current parameters. The catalog records available input modes, integration status, and actual execution verification. Use those fields when describing the selected tool's current state.
+
+```js
+var matches = await run('catalog', { query: 'km', offset: 0, limit: 20 });
+```
+
+`catalog` accepts `query`, `category`, `input_mode`, `integration_status`, `verification`, `offset`, and `limit`. A filtered or paginated request uses a default page size of 20. Use returned catalog values for filters and retrieve further pages when needed. A call without options returns the complete inventory in its original catalog shape.
+
+`catalog({ refresh: true })` updates menu discovery for the current account. A subsequent `inspect({ tool })` fetches that selected tool's live schema. The build-time inventory scan performs the complete schema survey. Normal analysis queries the selected tool and relevant input or parameter candidates.
+
+Keep entries with failed inspection or pending adaptation visible with their reported cause. Handle a selected tool's actual authorization, membership, network, or service response using the recovery guidance below. Some menu entries carry a directory marker and also provide executable analysis, so use their parameter interface results and catalog status when selecting a tool.
 
 ## Inputs and tool selection
 
-Fetch current metadata with `inspect({ tool })` before planning. Use the current input keys, extensions, size limits, required fields, and parameter choices. Match the selected files to their named slots.
+Fetch current metadata with `inspect({ tool })` before planning. Use the current input keys, extensions, size limits, required fields, and parameter choices. Match each selected file to its named slot. The general input forms are upload, service example, saved record, cloud dataset, and parameter-only analysis.
+
+These four previously validated tools provide examples of upload and record layouts. Find other tools through the catalog and use their actual schema requirements.
 
 | Tool | Input | Expected layout or selection |
 | --- | --- | --- |
@@ -97,9 +113,38 @@ await run('plan', {
   input: { kind: 'record', key: 'main', record_id: selectedRecordId },
   args_main: selectedPlotParameters,
 });
+
+await run('plan', {
+  tool: selectedCloudToolId,
+  input: { kind: 'cloud', key: selectedCloudKey, data_id: selectedDataId },
+  args_specific: selectedAnalysisParameters,
+});
+
+await run('plan', {
+  tool: selectedParameterOnlyToolId,
+  input: { kind: 'none' },
+  args_main: selectedMainParameters,
+  args_specific: selectedAnalysisParameters,
+});
 ```
 
 Use a service example when the user requests a demonstration. A missing user file requires input selection. For record inputs, show the available names, source modules, and times and resolve an ambiguous selection with the user. Keep the selected record identity throughout preparation and execution. Existing single-file calls such as `plan({ file })` continue to select `violin_flat`.
+
+### Cloud datasets
+
+Use `cloud({ tool, key, page, filter })` to retrieve actual dataset candidates. `key` identifies the current cloud input field and `page` is one-based. For a disease restriction, select the exact value from the returned `filter.options` and inspect the resulting records. Supply `key` when the schema has more than one possible field. Use `data_id` to resolve a known dataset through the same query operation. Present the returned dataset identity and relevant biological context before planning.
+
+```js
+var datasets = await run('cloud', { tool: 'km_plot_gene', key: 'surv', page: 1 });
+```
+
+Choose an actual returned `data_id` and pass it in `plan.input`, along with the matching `key` and any `filter` used to locate it. Resolve several plausible datasets with the user. The plan fixes the selected dataset identity, and preparation obtains its dependent analysis and plotting parameters. Use that prepared run for subsequent searches and edits.
+
+### Input checks and existing runs
+
+Apply file extension, size, required-slot, and data-layout requirements from the selected tool's current schema. Use a suitable reader for the actual format. The ranked-list and gene-set matrix checks described above apply to the corresponding GSEA tools. Formats with their own structure follow the service's format instructions and preparation response.
+
+New tools use versioned run state for their inputs and dynamic parameters. The four existing tools retain their v2 upload and record flows, and the legacy single-file raincloud entry retains v1 compatibility. Resume a run by its stored `run_id` so the adapter can use the recorded tool, input identity, parameter snapshot, and checkpoint version.
 
 ## Action sequence
 
@@ -108,20 +153,22 @@ Use a service example when the user requests a demonstration. A missing user fil
 | `doctor` | `{}` | Dependencies, versions, and configuration directories |
 | `login` | `{}` | Actual link for the user to complete authorization |
 | `status` | `{}` | Whether the current Xiantao account is authorized |
-| `catalog` | `{}` | Adapted tools, purposes, input modes, and verification status |
+| `catalog` | `{ "query": "analysis-keyword", "limit": 20 }` | Matching tools, purposes, input modes, integration status, and verification status |
 | `inspect` | `{ "tool": "selected-tool-id" }` | Current dynamic input, record candidates, and parameter information |
+| `cloud` | `{ "tool": "selected-tool-id", "key": "cloud-field-key", "page": 1 }` | Actual dataset candidates and pagination |
 | `plan` | `{ "tool": "selected-tool-id", "input": { "kind": "upload", "files": { "main": "absolute-local-path" } }, "args_main": {}, "args_specific": {} }` | `run_id`, `approval_digest`, input summary, planned parameters, and expected outputs |
 | `approve` | `{ "run_id": "returned-run-id", "digest": "approval_digest", "stage": "plan" }` | User's execution request and parameter choices are associated with this plan |
 | `prepare` | `{ "run_id": "same-run-id" }` | Selected input prepared, with `final_parameters`, `submit_digest`, and `requires_confirmation` returned |
+| `specific_search` | `{ "run_id": "prepared-run-id", "key": "specific-field-key", "query": "search-term" }` | Dynamic choices for the selected input and field |
 | `approve` | `{ "run_id": "same-run-id", "digest": "submit_digest", "stage": "submit" }` | User's confirmation of changed actual parameters is recorded when required |
 | `submit` | `{ "run_id": "same-run-id" }` | Prepared parameter snapshot submitted, or an outcome retained for inspection |
 | `resume` | `{ "run_id": "same-run-id", "wait": true }` | Existing task tracked, with current remote status and task association returned |
-| `collect` | `{ "run_id": "same-run-id" }` | Downloaded figure or data files and redacted run record |
-| `save_result` | `{ "run_id": "analysis-run-id" }` | GSEA saving status and its association with refreshed saved-record candidates |
+| `collect` | `{ "run_id": "same-run-id" }` | Actual figure, data, or result-body files and redacted run record |
+| `save_result` | `{ "run_id": "analysis-run-id", "target_tool": "record-plot-tool-id", "record_key": "record-field-key" }` | Saving status and association with the target tool's refreshed record candidates |
 
 Use the fields and valid values returned by the current `inspect` for `args_main` and `args_specific`. Empty objects let the adapter merge the actual schema defaults. Display those values in the plan presented to the user. Check the input against the selected tool's instructions. Uploaded inputs also receive the service's validation during preparation.
 
-An `args_main` field can use a raw value, such as `{ "point": { "width": 0 } }`, or a wrapped value, such as `{ "point": { "width": { "value": 0 } } }`. The adapter merges both into field objects with `value`, preserving the schema's choice metadata. `args_specific` uses raw field values.
+An `args_main` field can use a raw value, such as `{ "point": { "width": 0 } }`, or a wrapped value, such as `{ "point": { "width": { "value": 0 } } }`. The adapter merges both into field objects with `value`, preserving the schema's choice metadata. `args_specific` uses raw field values, including full nested objects or arrays when required by the schema. To edit an array entry, read the current array, change that entry, and pass the complete updated array for that field.
 
 ### Editing parameters
 
@@ -136,7 +183,9 @@ Use the current request and previously confirmed choices to identify the editing
 | All parameters, show everything | Display the full current value table directly, then edit the fields or groups the user specifies |
 | An explicit item, such as dimensions or box width | Locate the matching schema field, show its current value, and apply the requested change |
 
-Main parameters are a presentation grouping. Their fields come from the current tool schema. For raincloud plots, show the plot components, orientation, titles, colors, dimensions, and fonts. For GSEA analysis, show the available species and gene-set choices, ranking-input context, and analysis settings. For custom gene sets, show both file assignments and analysis settings. For GSEA plots, show the saved record, pathway selection, and main figure settings. Detailed parameters use every `args_main` group and `args_specific` returned by `inspect`. For "show everything", display the full current value table. For field-by-field configuration, continue through the groups until the user finishes editing or all groups have been handled.
+Main parameters are a presentation grouping. Choose them from the selected tool's current schema and the user's goal. For raincloud plots, show the plot components, orientation, titles, colors, dimensions, and fonts. For GSEA analysis, show the available species and gene-set choices, ranking-input context, and analysis settings. For custom gene sets, show both file assignments and analysis settings. For record-based plots, show the saved record, result-item selection, and main figure settings. For cloud analyses, include the dataset and the available gene, clinical-variable, grouping, or outcome selections relevant to the request.
+
+Detailed parameters use every current `args_main` group and `args_specific` field. New-tool v3 plans and prepared runs expose them through `parameter_schema.args_main` and `parameter_schema.args_specific`. After preparation or an edit, use the latest returned `parameter_schema` for the next question. Existing v1/v2 flows use their inspected schema. For "show everything", display the full current value table. For field-by-field configuration, continue through the groups until the user finishes editing or all groups have been handled.
 
 Collect choices in batches through the host's `ask_user_question`. Each call supports 1–3 questions. Wait for each batch of answers before continuing. Use `single-select` or `multi-select` for each question, with 2–16 unique, nonempty options. Let the user's editing intent determine the question scope. Apply values already provided by the user directly. Present field labels in the response language, with current values and units. Derive enum choices from the schema and use grouping or pagination for more than 16 choices. Map displayed labels back to the exact original schema keys and values when invoking the adapter. Preserve user-entered titles and labels.
 
@@ -144,13 +193,31 @@ Collect numbers, titles, colors, and other custom values through the UI's custom
 
 Merge each round of edits into the current snapshot, retaining earlier choices. Unchanged fields in a new task inherit Xiantao defaults. Fields in an existing plan retain their current values. An explicit request to restore defaults uses the current schema defaults for that scope. After editing, summarize changed fields and groups inheriting default or current values, and offer a full parameter display. Then handle the complete task request under the execution authorization and preview rules below.
 
+### Dynamic choices and dependent parameters
+
+For a field whose type includes `Search`, prepare the selected input and call `specific_search` using that prepared run. The action uses its actual input, current field metadata, and dependency context.
+
+```js
+var choices = await run('specific_search', {
+  run_id: preparedRunId,
+  key: selectedSpecificFieldKey,
+  query: requestedSearchText,
+});
+```
+
+Each returned choice contains `index`, `label`, `raw`, `value`, and `value_type`. Present its label and apply the selected `value` with its actual JSON type. Use the chosen object's complete structure for fields that return variables, attribute selections, or repeated lists. For several plausible gene or variable matches, obtain the user's selection from the returned choices.
+
+When the requested value already appears in the current field's `selected` or `default_value`, retain that exact service value. Search responses can exclude an already selected item.
+
+Update the same prepared run with `prepare({ run_id, args_main, args_specific })`. For v3 runs this refreshes dependent parameters online and returns the latest `final_parameters`, `parameter_schema`, and `submit_digest`. Use those returned fields for further edits and the execution summary. Preserve earlier explicit choices that remain valid in the new schema, and resolve missing or changed required selections before submission.
+
 ### Execution authorization and previews
 
-The initial analysis request, file selection, and subsequent parameter answers together establish the task scope. When the user requests analysis or a plot and the file, goal, and necessary parameters are clear, display the plan summary, call `approve` to record existing execution authorization, and continue through `prepare`, `submit`, `resume`, `collect`, and host delivery. When the user asks the Agent to choose parameters or use defaults, make those choices within that scope and continue.
+The initial analysis request, input selection, and subsequent parameter answers together establish the task scope. When the user requests analysis or a plot and its input, goal, and necessary parameters are clear, display the plan summary, call `approve` to record existing execution authorization, and continue through `prepare`, `submit`, `resume`, `collect`, and host delivery. When the user asks the Agent to choose parameters or use defaults, make those choices within that scope and continue.
 
 For requests such as "only show the parameters", "make a plan first", or "wait for my confirmation before executing", complete `inspect` and `plan`, then stop at the requested preview stage and wait for a reply. Interpret individual parameter selections, feasibility discussions, and preview requests in the context of the complete task request.
 
-Before calling `approve`, display the selected tool, input mode, local file summaries or saved-record identity, relevant columns, adopted parameters, Xiantao cloud processing destination, expected output types, and skill-side run record. Associate the existing request and choices with this `run_id` and digest. For an analysis-and-plot request, explain the result-saving and downstream plotting steps as part of that task.
+Before calling `approve`, display the selected tool, input mode and actual input identity, relevant columns or dataset context, adopted parameters, Xiantao cloud processing destination, expected output types, and skill-side run record. Associate the existing request and choices with this `run_id` and digest. For an analysis-and-plot request, explain the result-saving and downstream plotting steps as part of that task.
 
 When additional execution confirmation is needed, use the host's actual `ask_user_question` with the following structure. Include the actual `run_id`, summary, and association with the displayed plan in the question. If the result is pending, end the current turn and continue after the user responds.
 
@@ -170,7 +237,23 @@ When additional execution confirmation is needed, use the host's actual `ask_use
 
 Reuse execution authorization that covers the current task. When `prepare` returns `requires_confirmation`, display the differences between actual and planned parameters, wait for user confirmation, then call `approve` with the `submit` stage. The adapter also accepts the `upload` stage. The main workflow records execution authorization with the `plan` stage.
 
-After preparation and before submission, the user can request parameter changes. Call `prepare` with the changes in `args_main` or `args_specific` to update the parameter snapshot for the uploaded input. Show the updated `final_parameters`. Use the new `submit_digest` to record submission authorization based on the existing execution request and current parameter choices.
+After preparation and before submission, the user can request parameter changes. Call `prepare` with the changes in `args_main` or `args_specific` to update the parameter snapshot for the selected input. Show the updated `final_parameters`. Use the new `submit_digest` to record submission authorization based on the existing execution request and current parameter choices.
+
+### Saving analysis results
+
+For an analysis-only request, collect and deliver the returned analysis results. When the request includes a downstream record-based tool, obtain its actual tool identifier and record field from `catalog` and `inspect`, then save and associate the source analysis result.
+
+```js
+var saved = await run('save_result', {
+  run_id: analysisRunId,
+  target_tool: selectedRecordToolId,
+  record_key: selectedRecordFieldKey,
+});
+```
+
+Inspect the returned `saved_result` and the target tool's refreshed record candidates. Use the candidate associated with the original analysis run. When several source `fuid` values are available, pass the chosen actual result `fuid` to `save_result`. When the resulting record selection is ambiguous, show the returned candidates and pass the user's selected `record_id` to associate it.
+
+Keep `target_tool` and `record_key` consistent when reconciling a save attempt. A delayed response is recovered through the original run and its saved candidates. Create the downstream plan with the actual record identifier and retain both run identifiers for delivery. Existing GSEA calls can use `save_result({ run_id })`, whose default target is `gsea_plot` and its `main` record field.
 
 ### Saving and plotting GSEA results
 
@@ -211,14 +294,18 @@ Check progress with `resume` on the same `run_id`. The main workflow uses `wait:
 
 When the submission outcome is unclear, query and match remote history first. If the adapter cannot associate a unique task, report its state and candidates to the user. After user verification, restore the association with `{ "run_id": "original-run-id", "fuid": "verified-remote-id" }`.
 
-Uploads and downloads follow the original behavior of Xiantao CLI 0.1.42. `collect` uses the download links returned by the service. Collect the actual figure and data outputs exposed by the run. Figure formats include PDF, PNG, SVG, TIFF, JPEG, and EPS. Determine analysis-data formats from the actual download descriptors and returned filenames. Preserve their labels and identities in the run record. To select files, pass an `items` array using one-based indices from the actual output list. After downloading, check file existence, format where identified, and hashes, then deliver the source information from the redacted record.
+Uploads and downloads follow the original behavior of Xiantao CLI 0.1.42. `collect` uses the download links returned by the service. Collect the actual figure and data outputs exposed by the run. Figure formats include PDF, PNG, SVG, TIFF, JPEG, and EPS. Determine analysis-data formats from the actual download descriptors and returned filenames. A result delivered as a service body can be collected as an HTML or text file. Preserve the returned labels and identities in the run record. To select downloads, pass an `items` array using one-based indices from the actual output list. After collection, check file existence, format where identified, and hashes, then deliver the source information from the redacted record.
 
 Actual result-file paths are in `artifacts[].path`. Remote task identifiers are in `remote_task_ids`. The redacted record is stored under `doctor.root` at `.sandbox/runs/<run_id>/record.json`. Internal `state.json` supports recovery. Use `record.json` for shared delivery. Continue existing runs through the adapter so their recorded input identity, parameters, and checkpoints remain associated.
 
 ### Common interruptions
 
+- A terminal missing-file rejection is recorded as `failed`. Keep that run and its actual rejection, inspect the input, and start a corrected preparation as a new run within the existing execution scope. An uncertain submission continues through its original run's recovery flow.
+
 - When `status.authorized` is false, handle the actual `reason`. `missing_token`, `expired_token`, or `rejected` requires user authorization. `authorization_pending` means an existing authorization flow is awaiting completion. For `service_error` or `check_failed`, investigate the actual service or check failure, then query status again.
 - If `inspect` or another action returns an authorization, membership, or network error, retain the actual cause and resolve the corresponding issue. Check authorization and input schema separately.
+- If the catalog reports pending adaptation or a service-blocked entry, inspect the selected tool to obtain its current cause. Retain the identified tool and task context while resolving that cause.
+- If a cloud dataset is unavailable or several candidates match, retrieve current choices and resolve the actual dataset selection. A changed input requires a new plan. Changes to its dependent parameters before submission use `prepare` on the existing run.
 - If a file is unreadable, has the wrong format, or its confirmed SHA-256 changes, resolve the input issue and create a new plan.
 - For a multi-file preparation failure, retain the same run so completed uploads can be reused. An upload with an unknown outcome requires resolution of that attempt before proceeding.
 - If saved-result candidates are empty, inspect the analysis completion and saving status. If saving is uncertain, reconcile the existing attempt and report any unresolved association.
@@ -248,6 +335,8 @@ Publish the shareable run record in the same way, using its actual filename and 
 The package includes `assets/synthetic.xlsx`, a raincloud fixture containing two artificial groups and 24 rows. Upload that workbook as a Session attachment and resolve it with `host.artifactPath(versionId)` for a regression. `host.skills.read` exposes UTF-8 text resources, and the runtime manifest covers the executable text resources. Obtain binary workbook input through the attachment path. Check the current fields and final parameters during execution.
 
 For GSEA, use the service's public examples to validate analysis, result saving, exact record selection, plotting, and host delivery. Validate local single-file uploads and the two named uploads for custom gene sets using suitable public examples. Inspect the available pathway IDs before plotting. Capture the actual output types returned by each tool and update verification status from completed execution and delivery.
+
+For the extended catalog, validate representative cloud-data and parameter-only tools, input-dependent searches, nested parameter updates, and actual host delivery. Record each tool's observed execution outcome. Integration status follows its schema and supported invocation path, and actual execution verification follows completed runs and delivered artifacts.
 
 Acceptance covers the client integration through existing interfaces, including correct tool selection, valid input and parameters, task handling, recovery, and usable delivered files. Record the metadata those interfaces actually return.
 

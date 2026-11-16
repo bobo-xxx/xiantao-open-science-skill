@@ -10,6 +10,7 @@ const SPECIFICATION = 'https://github.com/aipoch/openscience-skill-marketplace/b
 const REQUIRED_RUNTIME_FILES = [
   'LICENSE',
   'scripts/adapter.cjs',
+  'scripts/catalog.cjs',
   'scripts/runtime.cjs',
   'references/adapted-tools.json',
   'vendor/xiantao/package.json',

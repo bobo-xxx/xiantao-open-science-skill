@@ -46,7 +46,7 @@ test('a local plan and rejected preparation do not upload', async t => {
   const plan = await adapter.runAction('plan', { file });
   assert.equal(plan.state, 'planned');
   assert.equal(plan.input.sha256.length, 64);
-  assert.equal(plan.skill_version, '0.1.0');
+  assert.equal(plan.skill_version, '0.2.0');
   assert.equal(plan.cli_version, '0.1.42');
   assert.equal(plan.module_version, null);
   await assert.rejects(adapter.runAction('prepare', { run_id: plan.run_id }), /Approve/);
@@ -560,4 +560,34 @@ test('authorization checks distinguish an explicit pending state and service ref
 test('the pinned upload implementation matches the integrity-verified published file', async () => {
   const native = await fs.readFile(path.join(project, 'node_modules', '@helixlife-ai', 'xiantao', 'dist', 'lib', 'plot.js'));
   assert.equal(require('node:crypto').createHash('sha256').update(native).digest('hex'), 'e74b4bf7b1efce0c76b2e6caa480a990943fef0baa828a3aa2288dedfaf8c3dd');
+});
+
+test('an explicit missing-file service rejection is terminal and cannot resubmit the same run', async t => {
+  const setup = await fixture(t, { submit: async () => { throw new Error('文件丢失-2'); } });
+  await setup.adapter.runAction('inspect');
+  const plan = await setup.adapter.runAction('plan', { file: setup.file });
+  await setup.adapter.runAction('approve', { run_id: plan.run_id, digest: plan.approval_digest });
+  await setup.adapter.runAction('prepare', { run_id: plan.run_id });
+  const rejected = await setup.adapter.runAction('submit', { run_id: plan.run_id });
+  assert.equal(rejected.state, 'failed');
+  assert.equal(rejected.message, '文件丢失-2');
+  await assert.rejects(setup.adapter.runAction('submit', { run_id: plan.run_id }), /prepared/);
+  assert.equal((await setup.adapter.runAction('resume', { run_id: plan.run_id })).state, 'failed');
+  assert.equal(setup.calls.filter(action => action === 'submit').length, 1);
+});
+
+test('a retained explicit rejection can reconcile an older unknown submission without a remote request', async t => {
+  const setup = await fixture(t);
+  const plan = await setup.adapter.runAction('plan', { file: setup.file });
+  const stateFile = path.join(setup.root, '.sandbox', 'runs', plan.run_id, 'state.json');
+  const state = JSON.parse(await fs.readFile(stateFile));
+  state.state = 'submission_unknown';
+  state.submission_error = '文件丢失-2';
+  await fs.writeFile(stateFile, JSON.stringify(state));
+  const result = await setup.adapter.runAction('resume', { run_id: plan.run_id });
+  assert.equal(result.state, 'failed');
+  assert.equal(result.message, state.submission_error);
+  assert.deepEqual(setup.calls, []);
+  const saved = JSON.parse(await fs.readFile(stateFile));
+  assert.equal(saved.events.at(-1).type, 'submission_rejected');
 });

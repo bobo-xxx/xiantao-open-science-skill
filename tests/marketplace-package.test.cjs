@@ -32,6 +32,7 @@ async function fixture(t) {
   const resources = {
     'LICENSE': 'MIT License\n\nCopyright (c) 2026 Xiantao Skill contributors\n',
     'scripts/adapter.cjs': "'use strict';\nmodule.exports = {};\n",
+    'scripts/catalog.cjs': "'use strict';\nmodule.exports = {};\n",
     'scripts/runtime.cjs': "'use strict';\nmodule.exports = {};\n",
     'references/adapted-tools.json': '{"tools":[]}\n',
     'vendor/xiantao/package.json': '{"name":"@helixlife-ai/xiantao","version":"0.1.42","type":"module","license":"MIT"}\n',

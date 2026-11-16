@@ -7,6 +7,8 @@ const crypto = require('node:crypto');
 const MANIFEST_PATH = 'references/runtime-files.json';
 const RECEIPT_NAME = '.runtime-files.json';
 const LOCK_NAME = '.runtime-prepare.lock';
+const CATALOG_RESOURCE = 'references/adapted-tools.json';
+const CATALOG_CACHE = '.sandbox/tool-cache/catalog.json';
 
 function sha256(content) {
   return crypto.createHash('sha256').update(content).digest('hex');
@@ -139,6 +141,14 @@ async function materialize(hostSkills, directory) {
       if (sha256(current) !== previousFile.sha256) throw new Error(`A previous runtime resource was modified locally: ${previousFile.path}`);
       removals.push(previousFile.path);
     }
+    const oldCatalog = oldFiles.get(CATALOG_RESOURCE);
+    const newCatalog = resources.find(resource => resource.path === CATALOG_RESOURCE);
+    const invalidateCatalogCache = Boolean(oldCatalog && newCatalog && oldCatalog.sha256 !== newCatalog.sha256);
+    const catalogCachePath = path.join(root, CATALOG_CACHE);
+    if (invalidateCatalogCache) {
+      await checkParents(root, CATALOG_CACHE);
+      await readRegularFile(catalogCachePath);
+    }
     staging = await fs.mkdtemp(path.join(root, '.runtime-staging-'));
     for (const resource of changes) {
       const staged = path.join(staging, resource.path);
@@ -151,6 +161,12 @@ async function materialize(hostSkills, directory) {
       await fs.rename(path.join(staging, resource.path), path.join(root, resource.path));
     }
     for (const relative of removals) await fs.unlink(path.join(root, relative));
+    if (invalidateCatalogCache) {
+      await checkParents(root, CATALOG_CACHE);
+      if (await readRegularFile(catalogCachePath) !== null) {
+        await fs.unlink(catalogCachePath).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      }
+    }
     await fs.rename(path.join(staging, 'inventory.json'), receiptPath);
     const changedFiles = [...changes.map(file => file.path), ...removals];
     for (const relative of changedFiles) delete require.cache[path.join(root, relative)];

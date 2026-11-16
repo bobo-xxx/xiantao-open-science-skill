@@ -1,0 +1,179 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { classifySchema, filterCatalog, preserveToolMetadata } = require('../skills/xiantao/scripts/catalog.cjs');
+const { menuCandidates, collectToolCatalog } = require('../scripts/refresh-tool-catalog.cjs');
+
+const project = path.resolve(__dirname, '..');
+
+async function cacheDirectory(t) {
+  const parent = path.join(project, '.sandbox', 'catalog-tests');
+  await fs.mkdir(parent, { recursive: true });
+  const directory = await fs.mkdtemp(path.join(parent, 'case-'));
+  t.after(async () => {
+    if (!directory.startsWith(`${parent}${path.sep}`)) throw new Error('The test cleanup path leaves its workspace.');
+    await fs.rm(directory, { recursive: true, force: true });
+  });
+  return directory;
+}
+
+function menu(code, extra = {}) {
+  return { code, uuid: `${code}-uuid`, route: `app1.${code}`, title: code, ...extra };
+}
+
+function upload(key) {
+  return { key, type: 'XTUpload', required: true,
+    default_value: { file_name: `${key}.xlsx`, file_oss: `https://example.invalid/${key}.xlsx`, file_size: 10 } };
+}
+
+test('catalog discovery includes executable menus carrying a directory marker', () => {
+  const candidates = menuCandidates([{ code: 'module_basic', children: [menu('group_plot', { is_directory: true,
+    children: [menu('violin_flat')] })] }]);
+  assert.deepEqual(candidates.map(item => item.id), ['group_plot', 'violin_flat']);
+  assert.equal(candidates[0].category, 'basic');
+  assert.equal(candidates[0].directory_marked, true);
+});
+
+test('schema classification covers the CLI input families and demo availability', () => {
+  const single = classifySchema({ args_data: [upload('main')] });
+  assert.equal(single.mode, 'upload');
+  assert.deepEqual(single.sources, ['local-file', 'demo']);
+  const multiple = classifySchema({ args_data: [upload('gene_set'), upload('data')] });
+  assert.deepEqual(multiple.sources, ['named-local-files', 'demo']);
+  assert.deepEqual(multiple.fields, ['gene_set', 'data']);
+  assert.equal(classifySchema({ args_data: [{ key: 'main', type: 'XTRecord' }] }).mode, 'record');
+  assert.equal(classifySchema({ args_data: [{ key: 'surv', type: 'XTCloud' }] }).mode, 'cloud');
+  assert.equal(classifySchema({ args_data: [], args_specific: [{ key: 'genes' }] }).mode, 'none');
+  assert.deepEqual(classifySchema({ args_data: [{ ...upload('main'), default_value: null }] }).sources, ['local-file']);
+});
+
+test('schema classification retains dynamic search dependencies and identifies unsupported combinations', () => {
+  const schema = { args_data: [{ key: 'surv', type: 'XTCloud' }],
+    args_specific: [{ key: 'genes', type: 'XTSearch-select', listen: ['surv'] }],
+    args_main: [{ key: 'main', form: [{ key: 'width', type: 'XTNumber' }] }] };
+  const classified = classifySchema(schema);
+  assert.deepEqual(classified.dynamic_specific_fields, [{ key: 'genes', type: 'XTSearch-select', listen: ['surv'] }]);
+  assert.deepEqual(classified.main_parameter_types, ['XTNumber']);
+  assert.equal(classifySchema({ args_data: [upload('main'), { key: 'record', type: 'XTRecord' }] }).mode, 'unsupported');
+  assert.equal(classifySchema({ args_data: [{ key: 'a', type: 'XTCloud' }, { key: 'b', type: 'XTCloud' }] }).mode, 'unsupported');
+  const unknown = classifySchema({ args_data: [{ key: 'x', type: 'FutureInput' }] });
+  assert.equal(unknown.mode, 'unsupported');
+  assert.deepEqual(unknown.sources, []);
+});
+
+test('catalog filtering preserves the existing unfiltered response and supports search plus paging', () => {
+  const catalog = { schema_version: 3, snapshot: { candidate_count: 2 }, tools: [
+    { id: 'km_plot_gene', service_title: '基因生存分析', category: 'Clinical analysis', input: { mode: 'cloud', sources: ['cloud'] },
+      integration_status: 'integrated', verification: 'not-validated' },
+    { id: 'violin_flat', category: 'Basic visualization', input: { mode: 'upload', sources: ['local-file'] },
+      integration_status: 'integrated', verification: 'remote-validated' },
+  ] };
+  assert.equal(filterCatalog(catalog), catalog);
+  assert.equal(filterCatalog(catalog, { query: '生存', input_mode: 'cloud' }).tools[0].id, 'km_plot_gene');
+  const result = filterCatalog(catalog, { integration_status: 'integrated', offset: 1, limit: 1 });
+  assert.equal(result.total, 2);
+  assert.equal(result.tools[0].id, 'violin_flat');
+  assert.deepEqual(result.snapshot, catalog.snapshot);
+  assert.equal(filterCatalog(catalog, { verification: 'remote-validated' }).total, 1);
+  assert.throws(() => filterCatalog(catalog, { offset: -1 }), /offset/);
+});
+
+test('inventory inspection retains blocked candidates and previous real verification evidence', async t => {
+  const directory = await cacheDirectory(t);
+  const calls = [];
+  const catalog = await collectToolCatalog({
+    menus: [menu('violin_flat'), menu('broken'), menu('unknown')], cacheDirectory: directory,
+    previousCatalog: { tools: [{ id: 'violin_flat', title: 'Raincloud plot', verification: 'remote-validated',
+      verified_input_sources: ['local-file'], observed_output_formats: ['pdf'] }] },
+    inspect: async entry => {
+      calls.push(entry.id);
+      if (entry.id === 'broken') throw new Error('Bearer private-token https://private.example.invalid/result');
+      return { args_data: entry.id === 'unknown' ? [{ key: 'main', type: 'FutureInput' }] : [upload('main')] };
+    },
+  });
+  assert.equal(catalog.snapshot.candidate_count, 3);
+  assert.equal(catalog.snapshot.success_count, 2);
+  assert.equal(catalog.snapshot.blocked_count, 1);
+  assert.equal(catalog.snapshot.unsupported_count, 1);
+  assert.equal(calls.filter(id => id === 'broken').length, 2);
+  const raincloud = catalog.tools.find(tool => tool.id === 'violin_flat');
+  assert.equal(raincloud.verification, 'remote-validated');
+  assert.deepEqual(raincloud.observed_output_formats, ['pdf']);
+  const broken = catalog.tools.find(tool => tool.id === 'broken');
+  assert.equal(broken.integration_status, 'service-blocked');
+  assert.doesNotMatch(broken.schema_inspection.error, /private-token|private\.example/);
+  assert.equal(catalog.tools.find(tool => tool.id === 'unknown').integration_status, 'unsupported');
+});
+
+test('inventory resumes cached metadata and explicit refresh queries the current schema', async t => {
+  const directory = await cacheDirectory(t);
+  let count = 0;
+  const options = { menus: [menu('group_plot')], cacheDirectory: directory,
+    inspect: async () => { count++; return { args_data: [upload('main')] }; } };
+  await collectToolCatalog(options);
+  await collectToolCatalog(options);
+  assert.equal(count, 1);
+  await collectToolCatalog({ ...options, refresh: true });
+  assert.equal(count, 2);
+});
+
+test('same tool identity and legacy metadata preserve real verification without mutating the source', () => {
+  const previous = { id: 'group_plot', uuid: 'existing-uuid', route: 'app1.group_plot',
+    verification: 'remote-validated', verified_input_sources: ['local-file'], observed_output_formats: ['pdf'] };
+  const preserved = preserveToolMetadata(previous, { id: previous.id, uuid: previous.uuid, route: previous.route });
+  assert.deepEqual(preserved, previous);
+  preserved.verified_input_sources.push('demo');
+  assert.deepEqual(previous.verified_input_sources, ['local-file']);
+  const legacy = { id: 'group_plot', verification: 'remote-validated', verified_input_sources: ['local-file'] };
+  assert.equal(preserveToolMetadata(legacy, { id: 'group_plot', uuid: 'newly-known-uuid', route: 'app1.group_plot' }).verification,
+    'remote-validated');
+});
+
+test('changed menu identity resets current capabilities and retains the earlier verification identity', () => {
+  const previous = { id: 'group_plot', uuid: 'old-uuid', route: 'app1.group_plot', integration_status: 'integrated',
+    verification: 'remote-validated', verified_input_sources: ['local-file'], observed_output_formats: ['pdf'],
+    input: { mode: 'upload', sources: ['local-file'], fields: ['main'] },
+    schema_summary: { input_types: ['XTUpload'] }, schema_inspection: { status: 'available', sha256: 'previous-schema' } };
+  for (const identity of [{ uuid: 'new-uuid', route: previous.route }, { uuid: previous.uuid, route: 'app2.group_plot' }]) {
+    const result = preserveToolMetadata(previous, { id: previous.id, ...identity });
+    assert.equal(result.integration_status, 'discovered');
+    assert.equal(result.verification, 'not-validated');
+    assert.deepEqual(result.verified_input_sources, []);
+    assert.deepEqual(result.observed_output_formats, []);
+    assert.deepEqual(result.input.sources, []);
+    assert.deepEqual(result.input.fields, []);
+    assert.equal(result.input.mode, undefined);
+    assert.deepEqual(result.schema_summary, {});
+    assert.deepEqual(result.schema_inspection, { status: 'pending' });
+    assert.equal(result.previous_verification.uuid, previous.uuid);
+    assert.equal(result.previous_verification.route, previous.route);
+    assert.equal(result.previous_verification.verification, 'remote-validated');
+    assert.deepEqual(result.previous_verification.observed_output_formats, ['pdf']);
+    const changedAgain = preserveToolMetadata(result, { id: previous.id, uuid: 'another-uuid', route: 'app3.group_plot' });
+    assert.equal(changedAgain.previous_verification.previous.verification, 'remote-validated');
+  }
+  assert.equal(previous.verification, 'remote-validated');
+  assert.deepEqual(previous.input.fields, ['main']);
+});
+
+test('inventory marks a replacement menu as integrated with its current schema and pending real validation', async t => {
+  const directory = await cacheDirectory(t);
+  const catalog = await collectToolCatalog({
+    menus: [menu('group_plot', { uuid: 'replacement-uuid', route: 'app2.group_plot' })],
+    cacheDirectory: directory,
+    previousCatalog: { tools: [{ id: 'group_plot', uuid: 'original-uuid', route: 'app1.group_plot',
+      verification: 'remote-validated', verified_input_sources: ['local-file'], observed_output_formats: ['pdf'] }] },
+    inspect: async () => ({ args_data: [{ key: 'surv', type: 'XTCloud' }] }),
+  });
+  const replacement = catalog.tools[0];
+  assert.equal(replacement.uuid, 'replacement-uuid');
+  assert.equal(replacement.route, 'app2.group_plot');
+  assert.equal(replacement.integration_status, 'integrated');
+  assert.equal(replacement.verification, 'not-validated');
+  assert.deepEqual(replacement.input.sources, ['cloud']);
+  assert.deepEqual(replacement.input.fields, ['surv']);
+  assert.equal(replacement.previous_verification.uuid, 'original-uuid');
+});

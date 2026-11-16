@@ -22,18 +22,23 @@
     },
     {
       "path": "references/adapted-tools.json",
-      "bytes": 2906,
-      "sha256": "81a6826161e24d7020ac9b66675430811984edb79968afb84e864a29a346eb96"
+      "bytes": 673062,
+      "sha256": "dae01b9a79be3f90df60ff96609671ca0a771aa80a5f2cd5011d923c9f910cf0"
     },
     {
       "path": "scripts/adapter.cjs",
-      "bytes": 57313,
-      "sha256": "b3ed270141dc23eab4f41945f7121d9ce36ce7ae949c9553348bcebb026e1eb5"
+      "bytes": 77158,
+      "sha256": "aeae9a793a03bdeeae14154332a9007de96cdfe672199a284762a08566aa87e8"
+    },
+    {
+      "path": "scripts/catalog.cjs",
+      "bytes": 5308,
+      "sha256": "5a507eda92e493a2f660f44ff2857720c9e04453772feb9dce43a6468a901438"
     },
     {
       "path": "scripts/runtime.cjs",
-      "bytes": 8629,
-      "sha256": "7fc1b2cd32cecf4607614aed918cfee31452bd90b9535ca40cf3cd61e1675438"
+      "bytes": 9457,
+      "sha256": "d66b325131ccba1da748b7bfc14de1ff5ff11769167254f0b5dbdcbb3568acee"
     },
     {
       "path": "vendor/xiantao/dist/lib/auth.js",
@@ -114,6 +119,11 @@
       "path": "vendor/xiantao/dist/lib/tool-inputs.js",
       "bytes": 2439,
       "sha256": "54942a54088649f5703a9b610bed6458176b573ed79790c66a387a5e449bc09d"
+    },
+    {
+      "path": "vendor/xiantao/dist/lib/xiantao-cloud.js",
+      "bytes": 950,
+      "sha256": "b5fe43746841c93ed915cf95c4fbe575d1bfca90be3d3fee65eec64abad61b78"
     },
     {
       "path": "vendor/xiantao/dist/lib/xiantao-plot.js",

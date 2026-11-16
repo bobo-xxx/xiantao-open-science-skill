@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 
 const CLI_VERSION = '0.1.42';
 const XLSX_VERSION = '0.18.5';
-const CLI_ENTRIES = ['auth', 'storage', 'config', 'http', 'xiantao', 'xiantao-plot', 'plot', 'tool-inputs', 'history', 'download'];
+const CLI_ENTRIES = ['auth', 'storage', 'config', 'http', 'xiantao', 'xiantao-cloud', 'xiantao-plot', 'plot', 'tool-inputs', 'history', 'download'];
 
 async function readJson(file) {
   return JSON.parse(await fs.readFile(file, 'utf8'));
@@ -92,7 +92,7 @@ async function prepareMarketplaceRuntime(options = {}) {
   ]);
   const cliTarget = await resetGeneratedDirectory(skillDirectory, 'vendor/xiantao');
   const xlsxTarget = await resetGeneratedDirectory(skillDirectory, 'vendor/xlsx');
-  const files = ['LICENSE', 'scripts/adapter.cjs', 'scripts/runtime.cjs', 'references/adapted-tools.json'];
+  const files = ['LICENSE', 'scripts/adapter.cjs', 'scripts/catalog.cjs', 'scripts/runtime.cjs', 'references/adapted-tools.json'];
   for (const resource of sourceResources) {
     const relative = `vendor/xiantao/dist/lib/${resource.relative}`;
     await writeFile(path.join(skillDirectory, relative), resource.content);

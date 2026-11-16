@@ -26,6 +26,8 @@ function metadata(tool, records = []) {
     gsea_customize: [uploadField('gene_set', ['csv', 'txt'], 'genes.csv'), uploadField('data', ['xlsx', 'csv', 'txt'], 'ranked.xlsx')],
     gsea_plot: [{ type: 'XTRecord', key: 'main', label: 'GSEA result', options: records,
       default_value: records[0] || [] }],
+    gsea_plot2: [{ type: 'XTRecord', key: 'result', label: 'Analysis result', options: records,
+      default_value: records[0] || [] }],
   }[tool];
   const argsMain = tool === 'gsea_plot'
     ? [{ key: 'id_list', form: [{ key: 'ids', required: true, default_value: 'EXAMPLE_PATHWAY' }] }]
@@ -121,10 +123,14 @@ async function submittedAnalysis(setup) {
   return plan;
 }
 
-test('catalog lists the four adapted tools without a remote call', async t => {
+test('the default adapter root resolves to the source project containing its credentials', () => {
+  assert.equal(adapterModule.resolveRoot(), project);
+});
+
+test('catalog includes the four original tools without a remote call', async t => {
   const setup = await fixture(t);
   const result = await setup.adapter.runAction('catalog');
-  assert.deepEqual(result.tools.map(tool => tool.id).sort(), ['gsea_analysis', 'gsea_customize', 'gsea_plot', 'violin_flat']);
+  for (const id of ['gsea_analysis', 'gsea_customize', 'gsea_plot', 'violin_flat']) assert.ok(result.tools.some(tool => tool.id === id));
   assert.ok(result.tools.every(tool => tool.purpose && tool.input && tool.verification));
   assert.equal(setup.calls.length, 0);
 });
@@ -149,7 +155,7 @@ test('tool inspection caches parameters separately and rejects unadapted modules
     input: { kind: 'upload', files: { gene_set: setup.geneSet, data: setup.ranked } } });
   assert.equal(analysis.planned_parameters.args_main.method.seed.value, '2023');
   assert.equal(customized.planned_parameters.args_main.method.seed.value, '2024');
-  await assert.rejects(setup.adapter.runAction('inspect', { tool: 'gsea_plot2' }), /adapted|supported/i);
+  await assert.rejects(setup.adapter.runAction('inspect', { tool: 'missing_xiantao_tool_for_test' }), /adapted|supported/i);
 });
 
 test('GSEA local inputs create v2 plans and require approval before preparation', async t => {
@@ -357,6 +363,70 @@ test('a lost save response reconciles the new record before another save is atte
   await setup.adapter.runAction('save_result', { run_id: plan.run_id });
   assert.equal(saves, 1);
   assert.equal(setup.state.records[0].record_id, 'saved-after-lost-response');
+});
+
+test('generic result saving associates the explicit target tool and its named record field', async t => {
+  const setup = await fixture(t);
+  const analysis = await submittedAnalysis(setup);
+  const firstSaveCall = setup.calls.length;
+  const saved = await setup.adapter.runAction('save_result', {
+    run_id: analysis.run_id, target_tool: 'gsea_plot2', record_key: 'result', name: 'Downstream analysis',
+  });
+  assert.equal(saved.saved_result.status, 'saved');
+  assert.equal(saved.saved_result.fuid, 'gsea_analysis-output');
+  assert.equal(saved.saved_result.record.key, 'result');
+  assert.equal(saved.saved_result.record.recordId, 'saved-record-id');
+  assert.equal(saved.saved_result.record.moduleId, 'gsea_analysis');
+  const savingCalls = setup.calls.slice(firstSaveCall);
+  assert.deepEqual(savingCalls.filter(call => call.action === 'inspect').map(call => call.options.tool),
+    ['gsea_plot2', 'gsea_plot2']);
+  const save = savingCalls.find(call => call.action === 'save_result');
+  assert.equal(save.options.moduleId, 'gsea_analysis');
+  assert.equal(save.options.uuid, 'gsea_analysis-uuid');
+  assert.ok(save.options.name.endsWith(analysis.run_id));
+  const analysisState = JSON.parse(await fs.readFile(path.join(setup.root, '.sandbox', 'runs', analysis.run_id, 'state.json')));
+  assert.equal(analysisState.saved_result.target_tool, 'gsea_plot2');
+  assert.equal(analysisState.saved_result.record_key, 'result');
+
+  const plot = await setup.adapter.runAction('plan', { tool: 'gsea_plot2',
+    input: { kind: 'record', key: 'result', record_id: saved.saved_result.record.recordId } });
+  assert.equal(plot.tool, 'gsea_plot2');
+  assert.equal(plot.input.record.key, 'result');
+  assert.equal(plot.input.record.recordId, 'saved-record-id');
+});
+
+test('a lost generic save response recovers its original target and rejects target changes', async t => {
+  let saves = 0;
+  let savedName;
+  const setup = await fixture(t, { save_result: async options => {
+    saves += 1;
+    savedName = options.name;
+    throw new Error('Connection closed after the generic save request');
+  } });
+  const analysis = await submittedAnalysis(setup);
+  const pending = await setup.adapter.runAction('save_result', {
+    run_id: analysis.run_id, target_tool: 'gsea_plot2', record_key: 'result',
+  });
+  assert.equal(pending.saved_result.status, 'save_unknown');
+  assert.equal(pending.saved_result.record, null);
+  const callsBeforeRejectedChanges = setup.calls.length;
+  for (const change of [{ target_tool: 'gsea_plot' }, { record_key: 'main' }]) {
+    await assert.rejects(setup.adapter.runAction('save_result', { run_id: analysis.run_id, ...change }),
+      /original target tool and record field/i);
+  }
+  assert.equal(setup.calls.length, callsBeforeRejectedChanges);
+
+  setup.state.records.push(record('generic-saved-after-lost-response', savedName));
+  const recoveryStart = setup.calls.length;
+  const recovered = await setup.adapter.runAction('save_result', { run_id: analysis.run_id });
+  assert.equal(recovered.saved_result.status, 'saved');
+  assert.equal(recovered.saved_result.record.key, 'result');
+  assert.equal(recovered.saved_result.record.recordId, 'generic-saved-after-lost-response');
+  assert.deepEqual(setup.calls.slice(recoveryStart).filter(call => call.action === 'inspect').map(call => call.options.tool),
+    ['gsea_plot2', 'gsea_plot2']);
+  await setup.adapter.runAction('save_result', { run_id: analysis.run_id });
+  assert.equal(saves, 1);
+  assert.equal(setup.calls.filter(call => call.action === 'save_result').length, 1);
 });
 
 test('an unresolved save outcome is retained without automatically duplicating the save', async t => {

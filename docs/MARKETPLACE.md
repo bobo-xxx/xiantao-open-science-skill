@@ -1,10 +1,12 @@
 # 标准 Skill 市场交付
 
-核对日期为 2026-11-13。
+核对日期为 2026-11-16。
 
 ## 当前状态
 
-`xiantao` 标准 Skill 资源包已完成，临时干净 Skill Store 原生 ZIP 导入通过。现有配置应用的三个新 Session 已完成四个仙桃运行和 19 个产物交付，本地测试 92 项全部通过。源码公开仓库地址和公开版本的固定提交标识待提供，官方市场审核与发布后续推进。包摘要、真实执行及测试环境见[验收记录](VALIDATION.md)，后续阶段见[开发路线图](ROADMAP.md)。
+`xiantao` 标准 Skill 已扩展为完整内置目录与在线动态参数。当前 402 条菜单候选中，389 个工具具备现有 CLI 的调用路径，7 个工具已完成真实运行及交付验证。32 文件标准 ZIP 已通过临时干净 Skill Store 原生导入，本地测试 140 项全部通过。最终五个场景共交付 39 个产物，升级复查及包摘要见[验收记录](VALIDATION.md)，后续阶段见[开发路线图](ROADMAP.md)。
+
+开发源码与提交记录保存在用户个人私有仓库。官方市场投稿时准备公开源码来源、固定提交与版本配置，按维护者流程审核和发布。[开发仓库](https://github.com/bobo-xxx/xiantao-open-science-skill)
 
 官方 Provider 投稿入口采用 authoring v1。本文依据市场仓库固定提交 `a1d820df61b3c8a72992916178ae8e3836aabe66` 的指南、Schema 和示例整理。[官方投稿指南](https://github.com/aipoch/openscience-skill-marketplace/blob/a1d820df61b3c8a72992916178ae8e3836aabe66/authoring/README.md) [配置 Schema](https://github.com/aipoch/openscience-skill-marketplace/blob/a1d820df61b3c8a72992916178ae8e3836aabe66/authoring/release.config.schema.json) [官方示例](https://github.com/aipoch/openscience-skill-marketplace/blob/a1d820df61b3c8a72992916178ae8e3836aabe66/authoring/example/release.config.json)
 

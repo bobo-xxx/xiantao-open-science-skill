@@ -1,13 +1,59 @@
 # 验收记录
 
-核对日期为 2026-11-13。
+核对日期为 2026-11-16。
 
-## 标准市场 Skill 验收
+## 全量目录与通用接口验收
+
+本轮沿用仙桃 CLI 0.1.42，核对服务菜单及每个候选的在线参数接口。目录快照包含 402 条候选，390 条成功取得 schema，其中 389 个工具可用当前 CLI 的输入表达调用。12 个 `category_*` 目录入口返回服务错误，服务标为占位的 `gds_diff` 返回 `XTData` 输入，已分别记录具体状态及原因。
+
+| 输入类型 | 接入工具数 | 核查结果 |
+| --- | --- | --- |
+| 上传 | 302 | 286 个单文件、16 个双文件工具 |
+| 云端数据 | 42 | 当前 schema 字段、实际数据集标识及动态候选查询 |
+| 历史记录 | 45 | 当前记录字段和明确的 `record_id` |
+
+完整目录包含工具标识、分类、输入方式、接入状态和独立的执行验证字段。构建阶段保存参数摘要，运行阶段针对选中的工具在线取得 schema。菜单 UUID 或 route 变化时重新核查当前能力和验证状态，旧身份信息保存在历史验证中。
+
+本地测试 140 项全部通过。新增覆盖目录分类与刷新、身份变化、云端数据固定选择、动态参数搜索及联动、嵌套值与 `0/false` 保留、无文件输入、非表格文件、纯文本结果、通用分析保存及旧运行恢复。当前有效目录没有无文件输入工具，该分支通过本地测试核验。
+
+32 文件标准 ZIP 已通过临时干净 Skill Store 的原生预览与导入，MIT 保留，重复导入返回 `unchanged`。源码、ZIP、实际导入文件逐项字节数与 SHA-256 一致，28 项运行资源包括完整目录查询逻辑及原生 `xiantao-cloud.js`。包中仅包含 Skill 资源，目录摘要保留服务元数据，运行状态和参数默认值在本地测试缓存中维护。
+
+完整参数查询回执位于 `.sandbox/catalog-inventory/`，原生导入证据位于 [.sandbox/full-catalog-validation/package-import.json](../.sandbox/full-catalog-validation/package-import.json)。本轮先完成全量接入，逐工具真实执行状态按实际交付证据更新。
+
+### 真实会话与交付
+
+本轮使用现有 AIPOCH Open-Science 1.2.1 测试配置，在五个新会话中由 Open-Science Agent 与 DeepSeek Flash 完成最终七次仙桃运行。输入为公开服务示例、公开云端数据或 24 行人工数据，账号复用既有授权并限定于各会话本地 CLI 配置。
+
+| 工具 | 场景 | 仙桃运行 ID | 交付产物数 |
+| --- | --- | --- | --- |
+| `km_plot_gene` | 云端数据与 TP53 动态参数 | `306d892c-9797-4603-90a6-2b0703ffadb2` | 8 |
+| `group_plot` | 通用单文件上传 | `d2242a5d-16d1-4696-bfb6-9e03043825b1` | 6 |
+| `gsea_plot` | 原有 GSEA 记录重绘 | `aab796f6-6d7f-4871-a9b5-60830c654f4f` | 6 |
+| `gsea_plot2` | 通用 v3 记录重绘 | `c65ae351-5f34-4795-8f2e-08d5c2d2311f` | 6 |
+| `gsea_analysis` | 公开示例 GSEA 分析 | `f5729bcd-10dc-4916-9835-354678dca8a0` | 4 |
+| `gsea_customize` | 自定义基因集双文件上传 | `2066cb89-7c8a-4fac-a372-e6070347027d` | 4 |
+| `violin_flat` | 24 行人工数据云雨图 | `3972b04c-7b04-408f-99f0-c7be5e72773d` | 5 |
+
+最终 39 个产物全部通过实际 HTTP 200、MIME、字节数、SHA-256、来源文件和真实已完成 REPL 的 `producerRunId` 核验。GSEA 分析返回 595 行，两种绘图均使用同一实际分析记录及首行通路 `REACTOME_CELL_CYCLE_CHECKPOINTS`。云端场景采用实际返回的 TCGA-ESCC 数据及 `TP53[ENSG00000141510.18]`，搜索返回的当前已选值与 schema 默认值均作为真实选项证据。
+
+首次通用上传实测暴露参数刷新覆盖上传校验 `duid` 的问题。修复后上传与记录输入沿原生准备流程保留该标识，并补充直接回归。原始“文件丢失-2”回显及其校验值已保留，旧运行依据该实际回显恢复拒绝原因，再通过适配器转为失败。修复版在新会话中完整重跑上传并交付成功。最终五个场景均使用同一修复版适配器，早期尝试独立保存在验收历史中。
+
+实际会话、产物及恢复证据见 [acceptance.json](../.sandbox/full-catalog-validation/acceptance.json)、[agent-verification.json](../.sandbox/full-catalog-validation/agent-verification.json) 和 [upload-rejection-migration.json](../.sandbox/full-catalog-validation/upload-rejection-migration.json)。产物可打开性检查见 [artifact-open-check.json](../.sandbox/full-catalog-validation/artifact-open-check.json)。
+
+### 最终包与升级复查
+
+[当前标准 Skill 包](../dist/xiantao.zip) 为 453,712 字节、32 个文件，SHA-256 为 `f3d1de519b1cd857ada18e1087f6ea0c4e37ca01072e7799f120fc3e4a56587e`。包内目录含 7 个已真实验证工具。5 个 PDF 已解析、渲染并查看，5 个 TIFF、9 个 XLSX、4 个 DOCX、2 个 PPTX、7 个 ZIP 和 7 个运行记录 JSON 均可打开。
+
+七次最终计算统一使用资源清单 `23447e655923a7f63d78d249cf8440d74e4e30e641a51fa1572e81e900c3455f`，分析适配器 SHA-256 为 `aeae9a793a03bdeeae14154332a9007de96cdfe672199a284762a08566aa87e8`。最终发布包资源清单为 `1906dccbef755f9e9f34cfe0254ea0e8f5345cc111c3fc8b69dfa370059ecd52`，新增目录验证标记及运行加载时的派生目录缓存更新逻辑。
+
+五个原会话随后均完成只读升级复查，实际更新资源为 `scripts/runtime.cjs` 和 `references/adapted-tools.json`，适配器、分类器及固定依赖与计算版本字节一致。当前账号状态正常，目录显示 7 个已真实验证工具，39 个原产物及运行记录再次通过独立校验。无未决计算、待批准操作或待交付文件。[最终全局验收摘要](../.sandbox/full-catalog-validation/agent-acceptance-summary.json)
+
+## 2026-11-13 标准市场 Skill 验收
 
 本地测试 92 项全部通过，包含既有 70 项和新增的 22 项市场包、资源准备及更新回归。构建使用已安装 Open-Science 的官方 `@aipoch/skills` 检查、导出和归档读取接口，并核对市场单 Skill 路径、大小限制、资源摘要和许可证据。
 
-- [标准 Skill 包](../dist/xiantao.zip) 共 386,407 字节，包含 30 个文件，SHA-256 为 `b9eab37efdf306a22db1a5dbe4da9349b68a6c05980f9e59e766b9f6d7b497c6`。
-- [包校验报告](../dist/xiantao-validation.json) 记录文件清单、摘要、依赖许可和待填的投稿来源。
+- 当时的标准 Skill 包共 386,407 字节，包含 30 个文件，SHA-256 为 `b9eab37efdf306a22db1a5dbe4da9349b68a6c05980f9e59e766b9f6d7b497c6`，对应源码提交 `1aceebf`。[历史源码版本](https://github.com/bobo-xxx/xiantao-open-science-skill/commit/1aceebfcafb6297923cf05fda1902832ad88c6cd)
+- 当时的包校验记录包含文件清单、摘要、依赖许可和待填的投稿来源。
 - 临时干净 Skill Store 的原生 ZIP 预览与导入通过，MIT 声明保留，导入后的 30 个文件与包内摘要逐一一致。
 - Agent 通过实际 `host.skills.read` 准备运行目录，26 个文本资源均通过字节数和 SHA-256 校验。CLI 库和 XLSX 读取资源随 Skill 分发，实际运行从 Session 的 Notebook 目录加载。
 - 重复准备、并发准备、保留已有状态及更新后的 CommonJS 模块缓存刷新均有本地回归覆盖。

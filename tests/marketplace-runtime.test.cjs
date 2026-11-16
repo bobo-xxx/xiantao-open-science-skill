@@ -24,6 +24,7 @@ async function fixture(t) {
   await fs.copyFile(path.join(project, 'skills', 'xiantao', 'LICENSE'), path.join(skillDirectory, 'LICENSE'));
   await fs.writeFile(path.join(skillDirectory, 'scripts', 'adapter.cjs'), "module.exports = { marker: 'fixture-adapter' };\n");
   await fs.copyFile(path.join(project, 'skills', 'xiantao', 'scripts', 'runtime.cjs'), path.join(skillDirectory, 'scripts', 'runtime.cjs'));
+  await fs.copyFile(path.join(project, 'skills', 'xiantao', 'scripts', 'catalog.cjs'), path.join(skillDirectory, 'scripts', 'catalog.cjs'));
   await fs.writeFile(path.join(skillDirectory, 'references', 'adapted-tools.json'), JSON.stringify({ schema_version: 2, tools: [{ id: 'violin_flat' }] }));
   const build = () => prepareMarketplaceRuntime({ root: project, skillDirectory });
   await build();
@@ -39,7 +40,7 @@ async function fixture(t) {
 test('the marketplace builder copies pinned runtime bytes and records text resources', async t => {
   const setup = await fixture(t);
   const result = await setup.build();
-  assert.equal(result.cli_library_files, 18);
+  assert.equal(result.cli_library_files, 19);
   const manifest = JSON.parse(await fs.readFile(path.join(setup.skillDirectory, 'references', 'runtime-files.json')));
   assert.equal(manifest.schema_version, 1);
   assert.equal(manifest.dependencies.find(item => item.name === '@helixlife-ai/xiantao').version, '0.1.42');
@@ -95,7 +96,8 @@ test('the actual adapter uses only materialized resources for doctor, catalog, X
   assert.equal(doctor.xiantao, '0.1.42');
   assert.equal(doctor.version_supported, true);
   const catalog = await adapter.runAction('catalog');
-  assert.equal(catalog.tools.length, 4);
+  assert.ok(catalog.tools.length >= 4);
+  for (const id of ['violin_flat', 'gsea_analysis', 'gsea_plot', 'gsea_customize']) assert.ok(catalog.tools.some(tool => tool.id === id));
   const planned = await adapter.runAction('plan', { file: input });
   assert.equal(planned.state, 'planned');
   assert.equal(planned.input.sha256, hash(await fs.readFile(input)));

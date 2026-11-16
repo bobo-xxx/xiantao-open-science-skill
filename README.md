@@ -1,14 +1,16 @@
 # 仙桃 AIPOCH Open-Science Skill
 
-该项目开发面向 AIPOCH Open-Science Skill 市场的仙桃分析 Skill，支持云雨图、GSEA 分析、自定义基因集分析及 GSEA 结果重绘。输入支持命名本地文件、服务示例和已保存分析记录，输出为服务实际返回的图形、数据文件及技能侧运行记录。Agent 从分析请求开始主动明确目标、询问参数，展示计划后按用户的执行范围继续，实际参数变化时重新确认。
+该项目开发面向 AIPOCH Open-Science Skill 市场的仙桃分析 Skill，采用内置工具目录与在线动态参数。当前目录包含 402 条服务菜单候选，其中 389 个工具可由现有 CLI 输入接口表达，覆盖基础绘图、表达差异、功能富集、交互网络和临床分析等场景。输入支持命名本地文件、服务示例、已保存分析记录及云端数据，输出为服务实际返回的图形、数据文件、文本结果和技能侧运行记录。Agent 从分析请求开始明确目标、选择工具、询问参数并持续完成交付。
 
 ## 当前状态
 
-- 已适配 `violin_flat`、`gsea_analysis`、`gsea_plot`、`gsea_customize`，依赖固定为 `@helixlife-ai/xiantao@0.1.42`。`catalog` 返回各工具的用途、输入模式和实际验证状态。
+- 已完成 389 个工具的输入与调用路径接入，其中上传型 302 个、云端数据型 42 个、历史记录型 45 个。目录分别记录接入和实际执行验证状态，依赖固定为 `@helixlife-ai/xiantao@0.1.42`。
+- 12 个目录入口返回服务错误，服务标为占位的 `gds_diff` 使用当前 CLI 无法表达的 `XTData` 输入。目录保留这些候选及具体原因。
 - [仙桃 skill](skills/xiantao/SKILL.md) 和 [工作流说明](skills/xiantao/references/workflow.md) 规定计划、确认、上传、执行、恢复和产物交付。
 - 仙桃 `status` 已返回 `authorized=true`，`inspect` 已成功。[合成测试文件](skills/xiantao/assets/synthetic.xlsx) 含两组共 24 行人工数据，`group`／`value` 符合当前 schema 的首列分类、第二列数值布局。
 - 独立 Open-Science 1.2.1 测试服务已启动，并已发现 `personal-xiantao`。
-- 本地测试共 92 项通过，覆盖旧运行兼容、多文件恢复、分析记录关联、数据交付、市场包导入和运行资源更新。标准 Skill 已通过干净 Skill Store 导入及真实 Agent 新会话验证，结果见 [验收记录](docs/VALIDATION.md)。
+- 本地测试共 140 项通过，覆盖旧运行兼容、多文件恢复、云端选择、动态参数联动、分析记录关联、结果交付和市场包导入。完整执行验证与环境范围见[验收记录](docs/VALIDATION.md)。
+- 7 个工具已完成真实运行与交付验证，五个最终场景共交付 39 个产物，标准包升级后复查通过。其余已接入工具的逐项实测状态在目录中独立维护。
 - 后续开发顺序、阶段状态和完成条件见 [开发路线图](docs/ROADMAP.md)。
 - Open-Science Agent 与 DeepSeek 的沙盒配置及 onboarding 已完成，`doctor.ready=true`，Main model 已设为 `deepseek-flash`。真实 Flash Agent 已通过账号、工具参数检查及宿主记录交付测试。
 - 合成数据任务已完成，PDF、TIFF 和脱敏运行记录已发布到 AIPOCH Open-Science，宿主文件摘要及产物来源核验通过。
@@ -24,6 +26,19 @@ node scripts/package-skill.cjs
 ```
 
 构建产物为 `dist/xiantao.zip`，校验结果为 `dist/xiantao-validation.json`。市场投稿的源仓库、固定提交、许可证证据与审核流程见[市场交付说明](docs/MARKETPLACE.md)。
+
+## 工具目录与动态参数
+
+`catalog` 使用随 Skill 分发的工具索引，可按 `query`、`category`、`input_mode`、`integration_status` 和 `verification` 筛选，并支持 `offset`、`limit` 分页。选择工具后，通过 `inspect` 在线取得当前字段、默认值及输入要求。`cloud` 查询实际云端数据候选，`specific_search` 根据已准备运行的输入查询基因或临床变量等动态选项。
+
+`catalog({ refresh: true })` 刷新当前账号的菜单，新发现条目在取得有效参数后更新接入状态。工具 UUID 或路由变化后重新核查能力，原有验证保存在历史记录中。完整目录和参数核查由开发构建命令执行，结果缓存于本地 `.sandbox/catalog-inventory/`。
+
+```powershell
+node scripts/refresh-tool-catalog.cjs
+node scripts/refresh-tool-catalog.cjs --refresh
+```
+
+首次命令复用已核对的参数缓存，`--refresh` 重新查询。两者均仅采集菜单和参数元数据。新工具使用 v3 运行状态，已有 v1/v2 运行继续按原版本恢复。
 
 ## 开发沙盒的安装与启动
 

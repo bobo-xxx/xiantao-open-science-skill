@@ -6,17 +6,28 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { classifySchema, filterCatalog, preserveToolMetadata } = require('./catalog.cjs');
 
 const TOOL = 'violin_flat';
 const VERSION = '0.1.42';
-const SKILL_VERSION = '0.1.0';
+const SKILL_VERSION = '0.2.0';
 const PROFILE = 'aipoch-sandbox';
 const API = 'https://agent.helixlife.cn';
 const GRAPH_TYPES = new Set(['pdf', 'png', 'svg', 'tiff', 'jpeg', 'eps']);
-const TOOLS = new Set(['violin_flat', 'gsea_analysis', 'gsea_plot', 'gsea_customize']);
+const LEGACY_TOOLS = new Set(['violin_flat', 'gsea_analysis', 'gsea_plot', 'gsea_customize']);
 
-function toolId(value = TOOL) {
-  if (!TOOLS.has(value)) throw new Error('Choose a tool from the adapted tool catalog.');
+function catalogPath(root) {
+  const bundled = path.join(root, 'references', 'adapted-tools.json');
+  return syncFs.existsSync(bundled) ? bundled : path.join(root, 'skills', 'xiantao', 'references', 'adapted-tools.json');
+}
+
+function toolId(value = TOOL, root) {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(value)) throw new Error('Choose a tool from the adapted tool catalog.');
+  if (LEGACY_TOOLS.has(value)) return value;
+  const directory = root || resolveRoot();
+  const local = path.join(directory, '.sandbox', 'tool-cache', 'catalog.json');
+  const catalog = JSON.parse(syncFs.readFileSync(syncFs.existsSync(local) ? local : catalogPath(directory), 'utf8'));
+  if (!catalog.tools.some(tool => tool.id === value)) throw new Error('Choose a tool from the adapted tool catalog.');
   return value;
 }
 
@@ -24,6 +35,9 @@ function resolveRoot(explicitRoot) {
   if (explicitRoot) return path.resolve(explicitRoot);
   const metadata = path.resolve(__dirname, '..', 'runtime-root.json');
   if (syncFs.existsSync(metadata)) return path.resolve(JSON.parse(syncFs.readFileSync(metadata, 'utf8')).root);
+  const developmentRoot = path.resolve(__dirname, '../../..');
+  const developmentManifest = path.join(developmentRoot, 'package.json');
+  if (syncFs.existsSync(developmentManifest) && JSON.parse(syncFs.readFileSync(developmentManifest, 'utf8')).name === 'xiantao-open-science-sandbox') return developmentRoot;
   let candidate = __dirname;
   while (path.dirname(candidate) !== candidate) {
     if (syncFs.existsSync(path.join(candidate, 'references', 'adapted-tools.json')) &&
@@ -216,8 +230,9 @@ function runIdentifier(value) {
 async function fileSummary(file, field) {
   const absolute = path.resolve(file || '');
   const extension = path.extname(absolute).slice(1).toLowerCase();
-  const allowed = field?.limit_ext || ['xlsx'];
-  if (!allowed.map(value => String(value).replace(/^\./, '').toLowerCase()).includes(extension)) {
+  const advertised = field ? field.limit_ext : ['xlsx'];
+  const allowed = Array.isArray(advertised) ? advertised : typeof advertised === 'string' ? advertised.split(/[,\s|]+/) : [];
+  if (allowed.length && !allowed.some(value => ['*', '*.*', extension].includes(String(value).replace(/^\./, '').toLowerCase()))) {
     throw new Error(`The ${field?.key || 'main'} input accepts ${allowed.join(', ')} files.`);
   }
   const stat = await fs.stat(absolute);
@@ -255,7 +270,15 @@ function publicInput(input) {
   if (input.kind === 'upload') return { kind: 'upload', files: Object.fromEntries(Object.entries(input.files).map(([key, file]) => [key,
     { name: file.name, bytes: file.bytes, sha256: file.sha256 }])) };
   if (input.kind === 'record') return { kind: 'record', record: input.record };
+  if (input.kind === 'cloud') return { kind: 'cloud', cloud: input.cloud };
+  if (input.kind === 'none') return { kind: 'none' };
   return { kind: 'demo', files: input.uploads.map(item => ({ key: item.key, name: item.upload.fileName })) };
+}
+
+function inputValues(input) {
+  if (input.kind !== 'cloud') return input;
+  return { kind: 'cloud', key: input.cloud.key, data_id: input.cloud.record.data_id,
+    data_filter: input.cloud.record.data_filter?.value ?? null, data_process: input.cloud.record.data_process?.value ?? null };
 }
 
 async function checkInput(root, input, schema, tool) {
@@ -269,17 +292,18 @@ async function checkInput(root, input, schema, tool) {
   for (const [key, file] of Object.entries(input.files)) {
     const current = await fileSummary(file.path, fields.find(field => field.key === key));
     if (current.sha256 !== file.sha256) throw new Error('The input file changed. Create and approve a new plan.');
+    if (!LEGACY_TOOLS.has(tool)) continue;
     const { xlsx, workbook } = await readSpreadsheet(root, current.path);
     if (!workbook.SheetNames.length) throw new Error('The input has no worksheets.');
     const rows = xlsx.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, blankrows: false });
     if (rows.length < 2) throw new Error(`The ${key} input needs a header and data rows.`);
-    if (tool.startsWith('gsea_') && key !== 'gene_set') {
+    if (['gsea_analysis', 'gsea_customize'].includes(tool) && key !== 'gene_set') {
       if (rows[0].length !== 2 || rows.slice(1).some(row => row.length !== 2 || row[0] === undefined || row[0] === '' ||
           row[1] === undefined || String(row[1]).trim() === '' || !Number.isFinite(Number(row[1])))) {
         throw new Error('GSEA input requires two columns containing molecule IDs and numeric ranking values.');
       }
     }
-    if (key === 'gene_set' && rows[0].some(value => value === undefined || String(value).trim() === '')) throw new Error('Each gene-set column needs a name.');
+    if (tool === 'gsea_customize' && key === 'gene_set' && rows[0].some(value => value === undefined || String(value).trim() === '')) throw new Error('Each gene-set column needs a name.');
   }
 }
 
@@ -298,16 +322,17 @@ async function snapshotNamedInput(root, id, key, source) {
   return snapshot;
 }
 
-async function prepareInputsWithCheckpoint({ root, options, getSchema, uploadFile, verifyUpload }) {
+async function prepareInputsWithCheckpoint({ root, options, getSchema, uploadFile, verifyUpload, refreshParameters }) {
   const id = runIdentifier(options.run_id);
   const file = path.join(root, '.sandbox', 'runs', id, 'prepare-checkpoint.json');
   const requestDigest = digest({ tool: options.tool, input: options.input, requested: options.requested });
+  const version = options.state_version >= 3 ? 3 : 2;
   let checkpoint = await readJson(file, null);
-  if (checkpoint && (checkpoint.schema_version !== 2 || checkpoint.request_digest !== requestDigest)) throw new Error('The preparation checkpoint does not match the approved request.');
+  if (checkpoint && (checkpoint.schema_version !== version || checkpoint.request_digest !== requestDigest)) throw new Error('The preparation checkpoint does not match the approved request.');
   if (!checkpoint) {
     const metadata = await getSchema();
     await checkInput(root, options.input, metadata.schema, options.tool);
-    checkpoint = { schema_version: 2, run_id: id, request_digest: requestDigest, phase: 'snapshot_ready', metadata, files: {} };
+    checkpoint = { schema_version: version, run_id: id, request_digest: requestDigest, phase: 'snapshot_ready', metadata, files: {} };
     if (options.input.kind === 'upload') {
       for (const [key, source] of Object.entries(options.input.files)) {
         const snapshot = await snapshotNamedInput(root, id, key, source);
@@ -326,6 +351,14 @@ async function prepareInputsWithCheckpoint({ root, options, getSchema, uploadFil
     const selected = recordOptions(schema, options.input.record.key).find(record => record.recordId === options.input.record.recordId);
     if (!selected || digest(selected) !== digest(options.input.record)) throw new Error('The selected analysis record changed or is unavailable. Inspect and create a new plan.');
     input = { kind: 'record', record: options.input.record };
+  } else if (options.input.kind === 'cloud') {
+    const field = (schema.args_data || []).find(item => item.type === 'XTCloud' && item.key === options.input.cloud.key);
+    if (!field || !options.input.cloud.record?.data_id) throw new Error('Choose a cloud record from the current input field.');
+    input = structuredClone(options.input);
+    duid ||= 'cloud';
+  } else if (options.input.kind === 'none') {
+    if ((schema.args_data || []).length) throw new Error('This tool requires an input selection.');
+    input = { kind: 'none' };
   } else if (options.input.kind === 'demo') {
     if (digest(demoInput(schema)) !== digest(options.input)) throw new Error('The demo input changed. Create a new plan.');
     input = { kind: 'upload', uploads: options.input.uploads };
@@ -349,11 +382,16 @@ async function prepareInputsWithCheckpoint({ root, options, getSchema, uploadFil
     finalSchema = verified.schema?.length ? verified.schema : schema.args_main;
     input = { kind: 'upload', uploads };
   }
-  if (!duid) throw new Error('The current schema did not provide an input duid.');
+  if (!duid && input.kind !== 'none') throw new Error('The current schema did not provide an input duid.');
   checkpoint.prepared = { agent: PROFILE, moduleId: options.tool, route: menu.route, uuid: menu.uuid, duid,
     argsMain: mergeMainParameters(mainDefaults(finalSchema), options.requested.args_main),
     argsSpecific: merge(specificDefaults(schema.args_specific), options.requested.args_specific), input,
     schema: finalSchema, argsSpecificSchema: schema.args_specific || [] };
+  if (version >= 3) {
+    checkpoint.prepared.argsDataSchema = schema.args_data || [];
+    checkpoint.prepared.overrides = structuredClone(options.requested);
+    checkpoint.prepared = await refreshParameters(checkpoint.prepared);
+  }
   checkpoint.phase = 'verified';
   await writeJson(file, checkpoint);
   return checkpoint.prepared;
@@ -427,7 +465,7 @@ function planDigest(state) {
 }
 
 function preparedDigest(state) {
-  if (state.schema_version === 2) return digest({ tool: state.tool, input: state.input, prepared: state.prepared, api: API });
+  if (state.schema_version >= 2) return digest({ tool: state.tool, input: state.input, prepared: state.prepared, api: API });
   return digest({ tool: state.tool, input_sha256: state.input.sha256, prepared: state.prepared, api: API });
 }
 
@@ -440,6 +478,9 @@ function publicRun(state) {
     input: publicInput(state.input),
     planned_parameters: state.planned_parameters,
     final_parameters: state.prepared ? { args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific } : null,
+    ...(state.schema_version >= 3 ? { parameter_schema: state.prepared
+      ? { args_main: state.prepared.schema || [], args_specific: state.prepared.argsSpecificSchema || [] }
+      : state.parameter_schema } : {}),
     approval_digest: state.approval_digest,
     submit_digest: state.prepared ? preparedDigest(state) : null,
     requires_confirmation: Boolean(state.prepared && state.submit_approved_digest !== preparedDigest(state)),
@@ -456,6 +497,10 @@ function publicRun(state) {
 
 function recordStatus(record) {
   return String(record?.status || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function submissionRejected(message) {
+  return /^文件丢失(?:-\d+)?$/.test(String(message || '').trim());
 }
 
 function inferHistory(state, records, explicitFuid) {
@@ -538,10 +583,77 @@ function safeArtifactName(value) {
 }
 
 function validData(buffer, extension) {
-  if (!buffer.length || /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(buffer.subarray(0, 512).toString())) return false;
+  if (!buffer.length || (extension !== 'html' && /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(buffer.subarray(0, 512).toString()))) return false;
   if (['xlsx', 'docx', 'zip'].includes(extension)) return buffer.subarray(0, 2).toString() === 'PK';
   if (['csv', 'tsv', 'txt', 'json'].includes(extension)) return !buffer.includes(0);
   return true;
+}
+
+function cleanSearchValue(value) {
+  if (typeof value === 'string') return value.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  if (Array.isArray(value)) return value.map(cleanSearchValue);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, cleanSearchValue(item)]));
+  return value;
+}
+
+function searchChoice(raw, index) {
+  const value = cleanSearchValue(raw);
+  const label = typeof value === 'string' ? value : value && ['label', 'variable', 'name', 'value', 'title']
+    .map(key => value[key]).find(item => typeof item === 'string' && item.trim());
+  return { index, label: label || JSON.stringify(value), raw, value,
+    value_type: Array.isArray(value) ? 'array' : value && typeof value === 'object' ? 'object' : typeof value };
+}
+
+async function refreshPreparedParameters(prepared, changes, { updateArgs, buildArgsData, findCloudInput }) {
+  const next = structuredClone(prepared);
+  next.overrides = {
+    args_main: merge(next.overrides?.args_main, changes.args_main || {}),
+    args_specific: merge(next.overrides?.args_specific, changes.args_specific || {}),
+  };
+  next.argsMain = mergeMainParameters(next.argsMain, changes.args_main || {});
+  next.argsSpecific = merge(next.argsSpecific, changes.args_specific || {});
+  const inputKeys = next.input.kind === 'cloud' ? [next.input.cloud.key] : [];
+  const keys = [...new Set([...inputKeys, ...Object.keys(next.overrides.args_specific)])];
+  for (const key of keys) {
+    const schema = await updateArgs({ argsData: buildArgsData(next.duid, next.input), argsKey: key,
+      argsMain: next.argsMain, argsSpecific: next.argsSpecific, moduleId: next.moduleId, uuid: next.uuid });
+    if (schema.id?.duid && next.input.kind === 'cloud') next.duid = schema.id.duid;
+    if (Array.isArray(schema.args_main)) {
+      next.schema = schema.args_main;
+      next.argsMain = mergeMainParameters(mainDefaults(next.schema), next.overrides.args_main);
+    }
+    if (Array.isArray(schema.args_specific)) {
+      next.argsSpecificSchema = schema.args_specific;
+      next.argsSpecific = merge(specificDefaults(next.argsSpecificSchema), next.overrides.args_specific);
+    }
+    if (Array.isArray(schema.args_data)) {
+      next.argsDataSchema = schema.args_data;
+      if (next.input.kind === 'cloud') {
+        const cloud = findCloudInput(schema.args_data);
+        if (cloud) {
+          if (cloud.key !== next.input.cloud.key || cloud.record.data_id !== next.input.cloud.record.data_id) {
+            throw new Error('The parameter response changed the selected cloud dataset. Create a new plan.');
+          }
+          next.input.cloud = cloud;
+        }
+      }
+    }
+  }
+  return next;
+}
+
+function assertPreparedIdentity(state, prepared) {
+  if (prepared.moduleId !== state.tool) throw new Error('The prepared tool differs from the approved tool.');
+  if (state.tool_identity && (prepared.uuid !== state.tool_identity.uuid || prepared.route !== state.tool_identity.route)) {
+    throw new Error('The prepared tool identity differs from the approved tool.');
+  }
+  if (state.schema_version >= 3 && prepared.input.kind !== (state.input.kind === 'demo' ? 'upload' : state.input.kind)) {
+    throw new Error('The prepared input mode differs from the approved input.');
+  }
+  if (state.input.kind === 'cloud' && (prepared.input.cloud.key !== state.input.cloud.key ||
+      prepared.input.cloud.record.data_id !== state.input.cloud.record.data_id)) throw new Error('The prepared cloud dataset differs from the approved input.');
+  if (state.input.kind === 'record' && (prepared.input.record.key !== state.input.record.key ||
+      prepared.input.record.recordId !== state.input.record.recordId)) throw new Error('The prepared record differs from the approved input.');
 }
 
 function createAdapter({ root, remote = createRemote(root), now = () => new Date().toISOString() }) {
@@ -559,6 +671,34 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
     });
   };
   const event = (state, type) => { state.events.push({ time: now(), type }); };
+  const localCatalog = path.join(root, '.sandbox', 'tool-cache', 'catalog.json');
+  const loadCatalog = async () => (await readJson(localCatalog, null)) || readJson(catalogPath(root));
+
+  async function rememberInspection(tool, metadata, error) {
+    if (!syncFs.existsSync(localCatalog) && !syncFs.existsSync(catalogPath(root))) return;
+    return withLock(path.join(root, '.sandbox', 'tool-cache', 'catalog.lock'), async () => {
+      const catalog = await loadCatalog();
+      const index = catalog.tools.findIndex(item => item.id === tool);
+      if (index < 0) return;
+      const entry = error ? catalog.tools[index] : preserveToolMetadata(catalog.tools[index], { id: tool, uuid: metadata.uuid, route: metadata.route });
+      catalog.tools[index] = entry;
+      entry.schema_inspection = { status: error ? 'failed' : 'available', queried_at: now(),
+        ...(error ? { error: cleanMessage(error.message) } : { sha256: digest(metadata) }) };
+      if (error) entry.integration_status = 'service-blocked';
+      else {
+        const capability = classifySchema(metadata);
+        entry.integration_status = capability.mode === 'unsupported' ? 'unsupported' : 'integrated';
+        entry.input = { ...entry.input, mode: capability.mode, sources: capability.sources, fields: capability.fields,
+          schema_source: 'authenticated-dynamic-inspect-and-prepare' };
+        entry.schema_summary = { input_types: capability.input_types,
+          main_parameter_types: capability.main_parameter_types, specific_parameter_types: capability.specific_parameter_types,
+          dynamic_specific_fields: capability.dynamic_specific_fields, unsupported_reasons: capability.unsupported_reasons };
+        entry.route = metadata.route;
+        entry.uuid = metadata.uuid;
+      }
+      await writeJson(localCatalog, catalog);
+    });
+  }
 
   async function history() { return remote('history', {}); }
 
@@ -593,22 +733,60 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
     },
     async login() { return remote('login', {}); },
     async status() { return remote('status', {}); },
-    async catalog() {
-      const bundled = path.join(root, 'references', 'adapted-tools.json');
-      return readJson(syncFs.existsSync(bundled) ? bundled : path.join(root, 'skills', 'xiantao', 'references', 'adapted-tools.json'));
+    async catalog(options = {}) {
+      if (options.refresh) {
+        const menus = await remote('menus', {});
+        await withLock(path.join(root, '.sandbox', 'tool-cache', 'catalog.lock'), async () => {
+          const current = await loadCatalog();
+          const existing = new Map(current.tools.map(item => [item.id, item]));
+          const tools = menus.map(menu => {
+            const id = menu.id || menu.module_id || menu.code;
+            const previous = existing.get(id);
+            const entry = previous ? preserveToolMetadata(previous, { id, uuid: menu.uuid, route: menu.route }) : { id, title: id.replace(/_/g, ' '), purpose: 'Inspect the current tool schema to select inputs and parameters.',
+              input: { sources: [], fields: [] }, outputs: ['service-returned-files-or-body', 'skill-side-run-record'],
+              verification: 'not-validated', integration_status: 'discovered' };
+            return { ...entry,
+            service_title: menu.title, uuid: menu.uuid, route: menu.route, category: menu.category || '' };
+          });
+          await writeJson(localCatalog, { ...current, snapshot: { ...current.snapshot, menus_refreshed_at: now(), candidate_count: tools.length }, tools });
+        });
+      }
+      return filterCatalog(await loadCatalog(), options);
     },
     async inspect(options = {}) {
-      const tool = toolId(options.tool);
-      const result = await remote('inspect', { tool });
-      await writeJson(path.join(root, '.sandbox', 'tool-cache', `${tool}.json`), result);
-      return result;
+      const tool = toolId(options.tool, root);
+      try {
+        const result = await remote('inspect', { tool });
+        await writeJson(path.join(root, '.sandbox', 'tool-cache', `${tool}.json`), result);
+        await rememberInspection(tool, result);
+        return result;
+      } catch (error) {
+        await rememberInspection(tool, null, error);
+        throw error;
+      }
+    },
+    async cloud(options) {
+      const tool = toolId(options.tool, root);
+      return remote('cloud', { ...options, tool });
+    },
+    async specific_search(options) {
+      const state = await load(options.run_id);
+      if (state.state !== 'prepared') throw new Error('Prepare the selected input before searching parameter choices.');
+      const field = state.prepared.argsSpecificSchema?.find(item => item.key === options.key);
+      if (!field || !/Search/.test(field.type || '')) throw new Error('Choose a dynamic search field from the current prepared schema.');
+      if (typeof options.query !== 'string' || !options.query.trim()) throw new Error('Provide a search query.');
+      return remote('specific_search', { prepared: state.prepared, key: options.key, query: options.query });
     },
     async plan(options) {
-      const tool = toolId(options.tool);
+      const tool = toolId(options.tool, root);
       if (tool !== TOOL || options.input) {
         if (options.file && options.input) throw new Error('Choose either file or input for this plan.');
         const metadata = await actions.inspect({ tool });
+        const capability = classifySchema(metadata);
+        if (capability.mode === 'unsupported') throw new Error(capability.unsupported_reasons.join(' '));
         const selected = options.input || { kind: 'upload', files: { main: options.file } };
+        const expected = selected.kind === 'demo' ? 'upload' : selected.kind;
+        if (expected !== capability.mode) throw new Error(`This tool requires ${capability.mode} input according to its current schema.`);
         let input;
         if (selected.kind === 'upload') {
           safeJson(selected.files || {});
@@ -629,7 +807,12 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
           const record = selected.record_id ? candidates.find(item => item.recordId === selected.record_id) : candidates[0];
           if (!record) throw new Error('The selected record_id is unavailable in the current schema.');
           input = { kind: 'record', record };
-        } else throw new Error('Choose upload, demo, or record input.');
+        } else if (selected.kind === 'cloud') {
+          if (!selected.data_id) throw new Error('Choose an explicit data_id from the current cloud candidates.');
+          const cloud = await remote('select_cloud', { tool, ...selected });
+          input = { kind: 'cloud', cloud };
+        } else if (selected.kind === 'none') input = { kind: 'none' };
+        else throw new Error('Choose upload, demo, record, cloud, or none input.');
         const requested = { args_main: safeJson(options.args_main || {}), args_specific: safeJson(options.args_specific || {}) };
         if (tool === 'gsea_plot' && metadata.args_main?.some(section => section.key === 'id_list' && section.form?.some(field => field.key === 'ids'))) {
           const setting = requested.args_main.id_list?.ids;
@@ -638,9 +821,14 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
         }
         const planned = { args_main: mergeMainParameters(mainDefaults(metadata.args_main), requested.args_main),
           args_specific: merge(specificDefaults(metadata.args_specific), requested.args_specific) };
-        const state = { schema_version: 2, run_id: crypto.randomUUID(), tool, state: 'planned',
+        const version = LEGACY_TOOLS.has(tool) && !['cloud', 'none'].includes(input.kind) ? 2 : 3;
+        const state = { schema_version: version, run_id: crypto.randomUUID(), tool, state: 'planned',
           skill_version: SKILL_VERSION, cli_version: VERSION, module_version: null, route: metadata.route || null,
           created_at: now(), input, requested, planned_parameters: planned, events: [] };
+        if (version >= 3) {
+          state.tool_identity = { module_id: tool, uuid: metadata.uuid, route: metadata.route };
+          state.parameter_schema = { args_main: metadata.args_main || [], args_specific: metadata.args_specific || [] };
+        }
         state.approval_digest = planDigest(state);
         event(state, 'planned'); await save(state);
         return publicRun(state);
@@ -684,29 +872,44 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
       if (state.prepared) {
         if (options.args_main || options.args_specific) {
           if (state.state !== 'prepared') throw new Error('Parameters can be edited only before submission.');
-          state.prepared.argsMain = mergeMainParameters(state.prepared.argsMain, safeJson(options.args_main || {}));
-          state.prepared.argsSpecific = merge(state.prepared.argsSpecific, safeJson(options.args_specific || {}));
+          const changes = { args_main: safeJson(options.args_main || {}), args_specific: safeJson(options.args_specific || {}) };
+          const wasApproved = state.submit_approved_digest === preparedDigest(state);
+          const previous = digest({ values: parameterValues({ args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific }), input: inputValues(state.prepared.input) });
+          if (state.schema_version >= 3) {
+            const prepared = await remote('update_parameters', { prepared: state.prepared, ...changes });
+            assertPreparedIdentity(state, prepared);
+            if (prepared.input.kind === 'upload' && digest(prepared.input) !== digest(state.prepared.input)) throw new Error('The parameter update changed the prepared uploads.');
+            state.prepared = prepared;
+          }
+          else {
+            state.prepared.argsMain = mergeMainParameters(state.prepared.argsMain, changes.args_main);
+            state.prepared.argsSpecific = merge(state.prepared.argsSpecific, changes.args_specific);
+          }
+          const current = digest({ values: parameterValues({ args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific }), input: inputValues(state.prepared.input) });
+          if (wasApproved && previous === current) state.submit_approved_digest = preparedDigest(state);
           event(state, 'prepared_parameters_updated');
           await save(state);
         }
         return publicRun(state);
       }
       if (!['planned', 'prepare_failed', 'preparing'].includes(state.state) || state.upload_approved_digest !== planDigest(state)) throw new Error('Approve the current plan before uploading.');
-      if (state.state !== 'planned' && ![1, 2].includes(state.prepare_checkpoint_version)) throw new Error('This older preparation has no reliable upload checkpoint. Its upload will not be repeated automatically.');
-      if (state.schema_version !== 2) {
+      if (state.state !== 'planned' && ![1, 2, 3].includes(state.prepare_checkpoint_version)) throw new Error('This older preparation has no reliable upload checkpoint. Its upload will not be repeated automatically.');
+      if (state.schema_version === 1) {
         const current = await fileSummary(state.input.path);
         if (current.sha256 !== state.input.sha256) throw new Error('The input file changed. Create and approve a new plan.');
       }
-      state.prepare_checkpoint_version = state.schema_version === 2 ? 2 : 1;
+      state.prepare_checkpoint_version = state.schema_version;
       state.state = 'preparing'; event(state, 'upload_preparation_started'); await save(state);
       try {
         state.prepared = await remote('prepare', { tool: state.tool, run_id: state.run_id,
-          ...(state.schema_version === 2 ? { input: state.input } : { file: state.input.path, sha256: state.input.sha256 }), requested: state.requested });
-        if (state.schema_version === 2 && state.prepared.moduleId !== state.tool) throw new Error('The prepared tool differs from the approved tool.');
+          ...(state.schema_version >= 2 ? { input: state.input } : { file: state.input.path, sha256: state.input.sha256 }),
+          state_version: state.schema_version, tool_identity: state.tool_identity, requested: state.requested });
+        if (state.schema_version >= 2) assertPreparedIdentity(state, state.prepared);
         state.state = 'prepared';
         state.prepare_phase = 'verified'; state.message = null;
         const final = { args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific };
-        if (state.approved_planned_submit && state.planned_parameters && digest(parameterValues(final)) === digest(parameterValues(state.planned_parameters))) {
+        const inputUnchanged = state.input.kind !== 'cloud' || digest(inputValues(state.input)) === digest(inputValues(state.prepared.input));
+        if (state.approved_planned_submit && state.planned_parameters && inputUnchanged && digest(parameterValues(final)) === digest(parameterValues(state.planned_parameters))) {
           state.submit_approved_digest = preparedDigest(state);
         }
         event(state, 'upload_verified');
@@ -738,7 +941,10 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
           else { state.result = result; state.state = 'result_ready'; }
           event(state, 'submission_response_received');
         } catch (error) {
-          state.state = 'submission_unknown'; state.message = cleanMessage(error.message); event(state, 'submission_response_unknown');
+          state.submission_error = cleanMessage(error.message);
+          state.message = state.submission_error;
+          state.state = submissionRejected(error.message) ? 'failed' : 'submission_unknown';
+          event(state, state.state === 'failed' ? 'submission_rejected' : 'submission_response_unknown');
         }
         await save(state);
         return publicRun(state);
@@ -748,6 +954,11 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
       const state = await load(options.run_id);
       if (['result_ready', 'complete', 'failed'].includes(state.state)) return publicRun(state);
       if (!['submitting', 'submission_unknown', 'submitted', 'running'].includes(state.state)) throw new Error('This run has no submission to resume.');
+      if (state.state === 'submission_unknown' && submissionRejected(state.submission_error)) {
+        state.state = 'failed'; state.message = state.submission_error;
+        event(state, 'submission_rejected'); await save(state);
+        return publicRun(state);
+      }
       const timeout = options.timeout_ms ?? 600000;
       if (options.wait && (!Number.isInteger(timeout) || timeout < 1 || timeout > 600000)) throw new Error('timeout_ms must be an integer between 1 and 600000.');
       const deadline = Date.now() + timeout;
@@ -766,11 +977,16 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
     },
     async save_result(options) {
       const state = await load(options.run_id);
-      if (!['gsea_analysis', 'gsea_customize'].includes(state.tool) || !['result_ready', 'complete'].includes(state.state)) {
-        throw new Error('Complete a GSEA analysis before saving its result.');
+      if (!['result_ready', 'complete'].includes(state.state)) throw new Error('Complete the analysis before saving its result.');
+      const targetTool = state.saved_result?.target_tool || options.target_tool ||
+        (['gsea_analysis', 'gsea_customize'].includes(state.tool) ? 'gsea_plot' : null);
+      if (!targetTool) throw new Error('Choose the target_tool that will consume the saved analysis record.');
+      const recordKey = state.saved_result?.record_key || options.record_key || 'main';
+      if ((options.target_tool && options.target_tool !== targetTool) || (options.record_key && options.record_key !== recordKey)) {
+        throw new Error('Continue this save with its original target tool and record field.');
       }
-      const schema = await actions.inspect({ tool: 'gsea_plot' });
-      const candidates = recordOptions(schema);
+      const schema = await actions.inspect({ tool: targetTool });
+      const candidates = recordOptions(schema, recordKey);
       const fuids = [...new Set([...(state.result?.downloads || []).map(item => item.fuid), state.history?.fuid].filter(Boolean))];
       if (state.saved_result && options.fuid && options.fuid !== state.saved_result.fuid) throw new Error('This save attempt is bound to its original analysis result fuid.');
       const sourceFuid = state.saved_result?.fuid || options.fuid || (fuids.length === 1 ? fuids[0] : null);
@@ -780,6 +996,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
       if (existing) {
         if (options.record_id && options.record_id !== existing.recordId) throw new Error('Choose the record_id associated with this analysis result.');
         state.saved_result = { ...state.saved_result, status: 'saved', fuid: sourceFuid, name: existing.recordName,
+          target_tool: targetTool, record_key: recordKey,
           record: existing, candidates: [existing], association: 'returned-record-matches-result',
           before_record_ids: state.saved_result?.before_record_ids || candidates.map(item => item.recordId) };
         state.message = null; event(state, 'existing_result_record_associated'); await save(state);
@@ -787,7 +1004,8 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
       }
       if (!state.saved_result) {
         const fuid = sourceFuid;
-        state.saved_result = { status: 'save_started', fuid, name: `${options.name || 'Xiantao GSEA'} ${state.run_id}`,
+        state.saved_result = { status: 'save_started', fuid, target_tool: targetTool, record_key: recordKey,
+          name: `${options.name || (targetTool === 'gsea_plot' ? 'Xiantao GSEA' : 'Xiantao analysis')} ${state.run_id}`,
           before_record_ids: candidates.map(item => item.recordId) };
         event(state, 'result_save_started'); await save(state);
         try {
@@ -801,7 +1019,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
         }
         await save(state);
       }
-      const current = recordOptions(await actions.inspect({ tool: 'gsea_plot' }));
+      const current = recordOptions(await actions.inspect({ tool: targetTool }), recordKey);
       const matches = current.filter(record => record.recordName === state.saved_result.name &&
         (!record.moduleId || record.moduleId === state.tool) && !state.saved_result.before_record_ids.includes(record.recordId));
       state.saved_result.candidates = matches;
@@ -815,7 +1033,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
     },
     async collect(options) {
       const state = await load(options.run_id);
-      if (state.state === 'complete' && state.schema_version !== 2) return publicRun(state);
+      if (state.state === 'complete' && state.schema_version === 1) return publicRun(state);
       if (!['result_ready', 'complete'].includes(state.state)) throw new Error('The remote result is not complete. Resume it first.');
       try {
         const downloads = state.result?.downloads || [];
@@ -823,34 +1041,42 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
         if (options.items) {
           if (!Array.isArray(options.items) || options.items.some(index => !Number.isInteger(index) || index < 1 || index > choices.length)) throw new Error('items must contain valid 1-based download indexes.');
           choices = [...new Set(options.items)].map(index => choices[index - 1]);
-        } else if (state.schema_version !== 2) choices = choices.filter(item => GRAPH_TYPES.has(normalizeDevice(item.device)));
+        } else if (state.schema_version === 1) choices = choices.filter(item => GRAPH_TYPES.has(normalizeDevice(item.device)));
         if (!choices.length && state.result?.file) {
           const pathname = new URL(state.result.file).pathname;
           const device = normalizeDevice(path.extname(pathname).slice(1));
-          if (GRAPH_TYPES.has(device) || state.schema_version === 2) choices = [{ device, direct_url: state.result.file, label: 'result', selection_index: 1 }];
+          if (GRAPH_TYPES.has(device) || state.schema_version >= 2) choices = [{ device, direct_url: state.result.file, label: 'result', selection_index: 1 }];
+        }
+        if (!choices.length && state.schema_version >= 3 && typeof state.result?.body === 'string' && state.result.body.trim()) {
+          const device = /<(?:html|div|table|p|span|section|svg)\b/i.test(state.result.body) ? 'html' : 'txt';
+          choices = [{ device, body: state.result.body, label: 'Service result', selection_index: 1 }];
         }
         if (!choices.length) throw new Error('No downloadable artifact is available.');
         const directory = path.join(runs, state.run_id, 'artifacts'); await fs.mkdir(directory, { recursive: true });
         state.artifacts ||= [];
         for (const item of choices) {
           const device = normalizeDevice(item.device || '');
-          if (state.schema_version !== 2 && !GRAPH_TYPES.has(device)) throw new Error('The selected item is not a supported graph format.');
+          if (state.schema_version === 1 && !GRAPH_TYPES.has(device)) throw new Error('The selected item is not a supported graph format.');
           const prefix = String(item.selection_index).padStart(2, '0');
           const descriptorId = digest(item);
-          const existing = state.artifacts.find(artifact => state.schema_version === 2 ? artifact.descriptor_id === descriptorId : artifact.name === `${prefix}-figure.${device}`);
+          const existing = state.artifacts.find(artifact => state.schema_version >= 2 ? artifact.descriptor_id === descriptorId : artifact.name === `${prefix}-figure.${device}`);
           if (existing) {
             const saved = await fs.readFile(existing.path).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
             if (saved && crypto.createHash('sha256').update(saved).digest('hex') === existing.sha256) continue;
             state.artifacts = state.artifacts.filter(artifact => artifact !== existing);
           }
           const temporary = path.join(directory, `${prefix}-download.part`);
-          const downloaded = await remote('download', { item, moduleId: state.tool, uuid: state.history ? '2d491694-8c8d-11ee-9409-00163e118c99' : state.prepared.uuid, output: temporary });
+          let downloaded;
+          if (item.body !== undefined) {
+            await fs.writeFile(temporary, item.body, 'utf8');
+            downloaded = { file_name: `result.${device}` };
+          } else downloaded = await remote('download', { item, moduleId: state.tool, uuid: state.history ? '2d491694-8c8d-11ee-9409-00163e118c99' : state.prepared.uuid, output: temporary });
           const fallback = GRAPH_TYPES.has(device) ? `figure.${device}` : `result.${/^[a-z0-9]{1,10}$/.test(device) ? device : 'bin'}`;
           let filename = safeArtifactName(downloaded.file_name || downloaded.fileName || fallback);
           if (GRAPH_TYPES.has(device) && normalizeDevice(path.extname(filename).slice(1)) !== device) {
             filename = `${path.parse(filename).name || 'figure'}.${device}`;
           } else if (!path.extname(filename) && /^[a-z0-9]{1,10}$/.test(device)) filename += `.${device}`;
-          const name = state.schema_version === 2 ? `${prefix}-${filename}` : `${prefix}-figure.${device}`;
+          const name = state.schema_version >= 2 ? `${prefix}-${filename}` : `${prefix}-figure.${device}`;
           const extension = normalizeDevice(path.extname(name).slice(1));
           const output = path.join(directory, name);
           const bytes = await fs.readFile(temporary);
@@ -858,7 +1084,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
           if (!(graph ? validGraph(bytes, extension) : validData(bytes, extension))) { await fs.unlink(temporary); throw new Error('The downloaded file does not match the expected artifact format.'); }
           await fs.rename(temporary, output);
           state.artifacts.push({ name, path: output, bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
-            ...(state.schema_version === 2 ? { descriptor_id: descriptorId, kind: graph ? 'figure' : 'data',
+            ...(state.schema_version >= 2 ? { descriptor_id: descriptorId, kind: graph ? 'figure' : 'data',
               label: item.label, device: item.device, endpoint: item.endpoint, fuid: item.fuid, selection_index: item.selection_index } : {}) });
           event(state, 'artifact_collected'); await save(state);
         }
@@ -913,16 +1139,88 @@ async function remoteWorker({ root, action, options }) {
   const xiantao = await lib('xiantao');
   const plots = await lib('xiantao-plot');
   const getSchema = async () => {
-    const tool = toolId(options.tool);
+    const tool = toolId(options.tool, root);
     const storage = await lib('storage');
     const menu = await xiantao.resolveToolMenuByCode(auth, await storage.resolveXiantaoToolProductUuid(), tool);
+    if (options.tool_identity && (options.tool_identity.uuid !== menu.uuid || options.tool_identity.route !== menu.route)) {
+      throw new Error('The selected tool identity changed. Inspect the current tool and create a new plan.');
+    }
     const schema = await xiantao.fetchAllPlotArgs(auth, { moduleId: tool, uuid: menu.uuid });
     return { menu, schema };
   };
+  const parameterDependencies = {
+    updateArgs: input => xiantao.updatePlotArgs(auth, input),
+    buildArgsData: plots.buildSubmitArgsData,
+    findCloudInput: (await lib('tool-inputs')).findDefaultXiantaoCloudInput,
+  };
+  const cloudPage = async (metadata, request) => {
+    const fields = (metadata.schema.args_data || []).filter(field => field.type === 'XTCloud');
+    const field = request.key ? fields.find(item => item.key === request.key) : fields.length === 1 ? fields[0] : null;
+    if (!field) throw new Error('Choose a cloud input field from the current schema.');
+    const page = request.page ?? 1;
+    if (!Number.isInteger(page) || page < 1) throw new Error('Cloud page must be a positive integer.');
+    const cloud = await lib('xiantao-cloud');
+    const defaultInput = parameterDependencies.findCloudInput(metadata.schema.args_data || []);
+    const result = await cloud.fetchXiantaoCloudData(auth, { argsKey: field.key, currentPage: page,
+      filter: request.filter || '', selectedRecord: defaultInput?.key === field.key ? defaultInput.record : undefined,
+      moduleId: metadata.menu.code, uuid: metadata.menu.uuid });
+    return { ...result, key: field.key, label: field.label || '', tool: metadata.menu.code };
+  };
+  const selectCloud = async (metadata, request) => {
+    if (!request.data_id) throw new Error('Choose an explicit cloud data_id.');
+    let page = 1;
+    let lastPage = 1;
+    do {
+      const current = await cloudPage(metadata, { ...request, page });
+      const record = current.records.find(item => item.data_id === request.data_id);
+      if (record) return { key: current.key, label: current.label,
+        record: { ...record, type: typeof record.type === 'string' && record.type.trim() ? record.type : 'cloud' } };
+      lastPage = current.lastPage;
+      page += 1;
+    } while (page <= lastPage);
+    throw new Error('The selected cloud data_id is unavailable in the current candidates.');
+  };
+  if (action === 'menus') {
+    const storage = await lib('storage');
+    const menus = await xiantao.fetchToolMenus(auth, await storage.resolveXiantaoToolProductUuid());
+    const entries = [];
+    function visit(nodes, category) {
+      for (const menu of nodes) {
+        const group = String(menu.code || '').startsWith('module_') ? menu.code.slice(7) : category;
+        if (xiantao.isRunnableToolMenu(menu)) entries.push({ id: menu.code, title: menu.title, uuid: menu.uuid, route: menu.route, category: group || '' });
+        visit(menu.children || [], group);
+      }
+    }
+    visit(menus, '');
+    return entries;
+  }
   if (action === 'inspect') {
     const { menu, schema } = await getSchema();
-    return { module_id: toolId(options.tool), uuid: menu.uuid, route: menu.route, title: menu.title,
-      args_main: schema.args_main || [], args_specific: schema.args_specific || [], args_data: schema.args_data || [], notice: schema.notice || '' };
+    return { module_id: toolId(options.tool, root), uuid: menu.uuid, route: menu.route, title: menu.title,
+      args_main: schema.args_main || [], args_specific: schema.args_specific || [], args_data: schema.args_data || [],
+      id: schema.id || {}, notice: schema.notice || '' };
+  }
+  if (action === 'cloud' || action === 'select_cloud') {
+    const metadata = await getSchema();
+    if (action === 'select_cloud') return selectCloud(metadata, options);
+    const page = await cloudPage(metadata, options);
+    const records = options.data_id ? [(await selectCloud(metadata, options)).record] : page.records;
+    return { ...page, records, choices: records.map((record, index) => ({ index, data_id: record.data_id,
+      label: record.label || record.info || record.data_id, record })) };
+  }
+  if (action === 'update_parameters') {
+    return refreshPreparedParameters(options.prepared, { args_main: options.args_main, args_specific: options.args_specific }, parameterDependencies);
+  }
+  if (action === 'specific_search') {
+    const prepared = options.prepared;
+    const field = prepared.argsSpecificSchema.find(item => item.key === options.key);
+    const choices = await xiantao.searchPlotSpecificOptions(auth, {
+      argsData: plots.buildSubmitArgsData(prepared.duid, prepared.input), argsKey: options.key,
+      listen: field.listen || [], moduleId: prepared.moduleId, searchString: options.query,
+      selected: prepared.argsSpecific[options.key] ?? field.default_value ?? '', uuid: prepared.uuid,
+    });
+    return { tool: prepared.moduleId, args_key: options.key, field, total: choices.length,
+      choices: choices.map(searchChoice), selected: prepared.argsSpecific[options.key] ?? field.default_value ?? '' };
   }
   if (action === 'prepare') {
     const plot = await lib('plot');
@@ -930,6 +1228,14 @@ async function remoteWorker({ root, action, options }) {
     return prepare({ root, options,
       getSchema: async () => {
         const metadata = await getSchema();
+        if (options.state_version >= 3) {
+          const capability = classifySchema(metadata.schema);
+          if (capability.mode === 'unsupported') throw new Error(capability.unsupported_reasons.join(' '));
+          if (options.input?.kind === 'cloud') {
+            const selected = await selectCloud(metadata, { key: options.input.cloud.key, data_id: options.input.cloud.record.data_id });
+            if (digest(inputValues({ kind: 'cloud', cloud: selected })) !== digest(inputValues(options.input))) throw new Error('The selected cloud input changed. Create a new plan.');
+          }
+        }
         if (options.input) return metadata;
         const inputs = await lib('tool-inputs');
         const fields = inputs.listXiantaoUploadFields(metadata.schema.args_data || []);
@@ -946,6 +1252,7 @@ async function remoteWorker({ root, action, options }) {
         finally { globalThis.fetch = originalFetch; }
       },
       verifyUpload: input => plots.verifyXiantaoPlotUpload(auth, input),
+      refreshParameters: prepared => refreshPreparedParameters(prepared, {}, parameterDependencies),
     });
   }
   if (action === 'submit') return plots.submitXiantaoPlot(auth, options.prepared);
@@ -975,7 +1282,7 @@ async function runAction(action, options = {}) {
   return createAdapter({ root }).runAction(action, parameters);
 }
 
-module.exports = { runAction, createAdapter, resolveRoot, childEnvironment, cleanMessage, digest, inferHistory, validGraph, classifyAuthorization, snapshotInput, prepareWithCheckpoint, prepareInputsWithCheckpoint };
+module.exports = { runAction, createAdapter, resolveRoot, childEnvironment, cleanMessage, digest, inferHistory, validGraph, classifyAuthorization, snapshotInput, prepareWithCheckpoint, prepareInputsWithCheckpoint, refreshPreparedParameters };
 
 if (require.main === module) {
   (async () => {
