@@ -1,10 +1,36 @@
 # 验收记录
 
-核对日期为 2026-11-16。
+更新日期为 2026-11-17。
 
-## 全量目录与通用接口验收
+## 2026-11-17 目录分类修复与正式安装更新
 
-本轮沿用仙桃 CLI 0.1.42，核对服务菜单及每个候选的在线参数接口。目录快照包含 402 条候选，390 条成功取得 schema，其中 389 个工具可用当前 CLI 的输入表达调用。12 个 `category_*` 目录入口返回服务错误，服务标为占位的 `gds_diff` 返回 `XTData` 输入，已分别记录具体状态及原因。
+本轮修复与验收已完成。复核确认，2026-11-16 扫描的 402 个菜单项包含 12 个 `category_*` 导航节点和 390 个分析模块。389 个模块可用当前 CLI 输入接口表达，`gds_diff` 使用 `XTData`，构成余下 1 个接口能力边界。历史记录中 12 个导航节点的参数查询错误来自客户端将其误识别为分析模块。
+
+已重新获取线上菜单，并复用身份匹配的参数回执核查模块。390 个分析模块的结果为 389 个已接入、1 个输入不支持、0 个接口阻塞。原有 389 个已接入模块的标识与验证状态全部保留，7 个真实验证工具和 `group_plot` 均保留。[目录复核记录](../.sandbox/category-navigation-fix/catalog-audit.json)
+
+本轮本地回归 149 项全部通过，失败及跳过均为 0。最终 [Skill ZIP](../dist/xiantao.zip) 为 454,301 字节、32 个文件，SHA-256 为 `ce567b41e839f9601989da75178a8cc787a1f1ec227f9a2bfd3e48e9a4eea6bb`，资源清单 SHA-256 为 `c02935077e85179afba48e822bd7e1f9aa54337c9a9cf6682629cd5d2bf0279c`。[本地回归与包记录](../.sandbox/category-navigation-fix/local-regression.json)
+
+常用 App 的原生 ZIP 预览识别 1 个 `xiantao`、32 个文件、MIT 声明，跳过 0 项。通过 `replaceId: 'imported-xiantao'` 更新后，32 个包文件与冻结源码、正式安装逐项字节数和 SHA-256 一致。正式安装额外包含 App 生成的 `.source.json`。更新前后 25 个 Skill 的启用设置及 2 个 Agent 的技能访问设置一致，目标为 `enabled: true`、`activationPolicy: user-controlled`。再次导入同包返回 `unchanged`，列表仍只有一个 `xiantao`。[正式安装核验](../.sandbox/release-repair-20261117/official-install-verification.json)
+
+既有测试配置中的旧 Session 缓存升级与新 Session 只读资源准备均已通过真实 REPL 标记核验。旧缓存从 402 项更新为 390 个模块，12 个导航节点单独保留，`group_plot` 和实际热图模块均可查询。物化后资源清单匹配本轮摘要，旧运行的 `state.json`、`record.json` 与宿主产物保持原内容。[会话执行记录](../.sandbox/category-navigation-fix/navigation-fix.json)
+
+既有测试配置中的 Open-Science Agent 与 DeepSeek Flash 完成三个新运行，共交付 20 个产物。运行资源与本轮清单、冻结源码逐项一致，原有运行状态、记录和产物保持完整。
+
+| 输入类型 | 工具 | 仙桃运行 ID | 交付产物数 |
+| --- | --- | --- | --- |
+| 上传 | `group_plot` | `98e120ed-a179-486a-bb4d-86dd1206316f` | 6 |
+| 云端数据 | `km_plot_gene` | `9ed82b6f-8b4c-43f0-9742-ac73dc5fe35a` | 8 |
+| 历史记录 | `gsea_plot2` | `4cec24cc-e050-4f9d-9014-c3ff6c099598` | 6 |
+
+20 个产物全部通过 HTTP 200、MIME、字节数、SHA-256 和实际已完成 REPL 的 `producerRunId` 核验。云端场景使用实际 TCGA-ESCC 数据及 `TP53[ENSG00000141510.18]`，记录绘图使用实际 `record_id` 和首行通路 `REACTOME_CELL_CYCLE_CHECKPOINTS`。独立可打开性检查为 20/20，包含 3 个 PDF 的渲染与查看。[真实任务与资源核验](../.sandbox/category-navigation-fix/verification.json) [产物可打开性记录](../.sandbox/category-navigation-fix/artifact-open-check.json) [本轮会话验收摘要](../.sandbox/category-navigation-fix/acceptance-summary.json)
+
+用户解锁后，已通过正式安装 App 的 Resource center → Skills → Installed 25 → Imported 1 实际找到唯一 `xiantao` 条目，打开详情后显示 Imported、Updated today、当前英文说明、MIT 和 1 个 Agent 的可用性入口。此前锁屏造成的界面操作失败保留为历史观察，最新 AX 与截图已确认管理页及详情可见。[正式界面观察](../.sandbox/release-repair-20261117/official-ui-observation.json) [详情截图](../.sandbox/release-repair-20261117/official-xiantao-details.png)
+
+下列 2026-11-16 及更早记录保留对应日期和当时摘要。
+
+## 2026-11-16 全量目录与通用接口验收
+
+当轮沿用仙桃 CLI 0.1.42，扫描了 402 个菜单项，390 个分析模块成功取得 schema，其中 389 个模块可用当前 CLI 的输入表达调用。旧版客户端另将 12 个导航节点作为模块查询参数，回显保存在当轮原始记录中。2026-11-17 已校正其归因。服务标为占位的 `gds_diff` 返回 `XTData` 输入，记录为现有接口能力边界。
 
 | 输入类型 | 接入工具数 | 核查结果 |
 | --- | --- | --- |
@@ -42,11 +68,11 @@
 
 ### 最终包与升级复查
 
-[当前标准 Skill 包](../dist/xiantao.zip) 为 453,712 字节、32 个文件，SHA-256 为 `f3d1de519b1cd857ada18e1087f6ea0c4e37ca01072e7799f120fc3e4a56587e`。包内目录含 7 个已真实验证工具。5 个 PDF 已解析、渲染并查看，5 个 TIFF、9 个 XLSX、4 个 DOCX、2 个 PPTX、7 个 ZIP 和 7 个运行记录 JSON 均可打开。
+2026-11-16 的标准 Skill 包为 453,712 字节、32 个文件，SHA-256 为 `f3d1de519b1cd857ada18e1087f6ea0c4e37ca01072e7799f120fc3e4a56587e`。当轮包内目录含 7 个已真实验证工具。5 个 PDF 已解析、渲染并查看，5 个 TIFF、9 个 XLSX、4 个 DOCX、2 个 PPTX、7 个 ZIP 和 7 个运行记录 JSON 均可打开。
 
-七次最终计算统一使用资源清单 `23447e655923a7f63d78d249cf8440d74e4e30e641a51fa1572e81e900c3455f`，分析适配器 SHA-256 为 `aeae9a793a03bdeeae14154332a9007de96cdfe672199a284762a08566aa87e8`。最终发布包资源清单为 `1906dccbef755f9e9f34cfe0254ea0e8f5345cc111c3fc8b69dfa370059ecd52`，新增目录验证标记及运行加载时的派生目录缓存更新逻辑。
+当轮七次最终计算统一使用资源清单 `23447e655923a7f63d78d249cf8440d74e4e30e641a51fa1572e81e900c3455f`，分析适配器 SHA-256 为 `aeae9a793a03bdeeae14154332a9007de96cdfe672199a284762a08566aa87e8`。当轮最终交付包资源清单为 `1906dccbef755f9e9f34cfe0254ea0e8f5345cc111c3fc8b69dfa370059ecd52`，新增目录验证标记及运行加载时的派生目录缓存更新逻辑。
 
-五个原会话随后均完成只读升级复查，实际更新资源为 `scripts/runtime.cjs` 和 `references/adapted-tools.json`，适配器、分类器及固定依赖与计算版本字节一致。当前账号状态正常，目录显示 7 个已真实验证工具，39 个原产物及运行记录再次通过独立校验。无未决计算、待批准操作或待交付文件。[最终全局验收摘要](../.sandbox/full-catalog-validation/agent-acceptance-summary.json)
+当轮五个原会话随后均完成只读升级复查，实际更新资源为 `scripts/runtime.cjs` 和 `references/adapted-tools.json`，适配器、分类器及固定依赖与计算版本字节一致。复查时账号状态正常，目录显示 7 个已真实验证工具，39 个原产物及运行记录再次通过独立校验。当轮无未决计算、待批准操作或待交付文件。[2026-11-16 全局验收摘要](../.sandbox/full-catalog-validation/agent-acceptance-summary.json)
 
 ## 2026-11-13 标准市场 Skill 验收
 

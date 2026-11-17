@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 const xlsx = require('xlsx');
 const adapterModule = require('../skills/xiantao/scripts/adapter.cjs');
 
@@ -148,6 +149,45 @@ async function preparePlan(setup, options) {
   return prepared;
 }
 
+function navigationEntry(id = 'category_test') {
+  return { ...catalogEntry(id, 'Basic plotting', []), route: '/api', directory_marked: true,
+    integration_status: 'service-blocked', schema_inspection: { status: 'failed', error: 'Old category parameter query failure' } };
+}
+
+async function workerFixture(setup, menus) {
+  const packageDirectory = path.join(setup.root, 'vendor', 'xiantao');
+  const libraryDirectory = path.join(packageDirectory, 'dist', 'lib');
+  await fs.mkdir(libraryDirectory, { recursive: true });
+  await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify({ version: '0.1.42', type: 'module' }));
+  const libraries = {
+    auth: "export async function getAuthContext() { return { agent: 'fixture', token: 'fixture-only' }; }",
+    storage: "export async function resolveXiantaoToolProductUuid() { return 'fixture-product'; }",
+    'tool-inputs': 'export function findDefaultXiantaoCloudInput() { return null; }',
+    'xiantao-plot': 'export function buildSubmitArgsData() { return {}; }',
+    xiantao: `import fs from 'node:fs/promises';
+      const menus = ${JSON.stringify(menus)};
+      export async function fetchToolMenus() { return menus; }
+      export function isRunnableToolMenu(menu) { return Boolean(menu.code && menu.uuid && menu.route && menu.title); }
+      export async function resolveToolMenuByCode(auth, product, code) {
+        const flatten = nodes => nodes.flatMap(node => [node, ...flatten(node.children || [])]);
+        return flatten(menus).find(menu => menu.code === code);
+      }
+      export async function fetchAllPlotArgs() {
+        await fs.writeFile(${JSON.stringify(path.join(setup.root, 'parameter-endpoint-called'))}, 'unexpected');
+        throw new Error('Parameter endpoint sentinel');
+      }`,
+  };
+  for (const [name, source] of Object.entries(libraries)) await fs.writeFile(path.join(libraryDirectory, `${name}.js`), source);
+  return (action, options = {}) => {
+    const result = spawnSync(process.execPath, [path.join(project, 'skills', 'xiantao', 'scripts', 'adapter.cjs'), '--worker'], {
+      cwd: setup.root, env: adapterModule.childEnvironment(setup.root), windowsHide: true, encoding: 'utf8', timeout: 10000,
+      input: JSON.stringify({ root: setup.root, action, options }),
+    });
+    if (result.error) throw result.error;
+    return JSON.parse(result.stdout);
+  };
+}
+
 test('a built-in full catalog is searchable and paginated without contacting the service', async t => {
   const setup = await fixture(t);
   const all = await setup.adapter.runAction('catalog');
@@ -186,6 +226,113 @@ test('unknown and path-like tool identifiers are rejected before a remote call',
     await assert.rejects(setup.adapter.runAction('inspect', { tool }), /tool|supported|catalog|adapted/i);
   }
   assert.equal(setup.calls.length, 0);
+});
+
+test('catalog reads normalize navigation from built-in and older cached tool lists', async t => {
+  for (const cached of [false, true]) {
+    const setup = await fixture(t);
+    const file = path.join(setup.root, 'skills', 'xiantao', 'references', 'adapted-tools.json');
+    const catalog = JSON.parse(await fs.readFile(file, 'utf8'));
+    catalog.tools.push(navigationEntry());
+    catalog.snapshot.blocked_count = 12;
+    const selected = cached ? path.join(setup.root, '.sandbox', 'tool-cache', 'catalog.json') : file;
+    await fs.mkdir(path.dirname(selected), { recursive: true });
+    await fs.writeFile(selected, JSON.stringify(catalog));
+    const result = await setup.adapter.runAction('catalog');
+    assert.equal(result.tools.length, 7);
+    assert.deepEqual(result.navigation.map(item => item.id), ['category_test']);
+    assert.equal(result.navigation[0].schema_inspection, undefined);
+    assert.equal(result.snapshot.navigation_count, 1);
+    assert.equal(result.snapshot.menu_entry_count, 8);
+    assert.equal(result.snapshot.blocked_count, 0);
+    assert.equal(setup.calls.length, 0);
+  }
+});
+
+test('manual navigation inspection, cloud lookup, and planning stop before parameter requests', async t => {
+  const setup = await fixture(t);
+  const reference = path.join(setup.root, 'skills', 'xiantao', 'references', 'adapted-tools.json');
+  const catalog = JSON.parse(await fs.readFile(reference, 'utf8'));
+  const navigation = navigationEntry();
+  delete navigation.directory_marked;
+  catalog.tools.push(navigation);
+  const cached = path.join(setup.root, '.sandbox', 'tool-cache', 'catalog.json');
+  await fs.mkdir(path.dirname(cached), { recursive: true });
+  await fs.writeFile(cached, JSON.stringify(catalog));
+  for (const action of ['inspect', 'cloud', 'plan']) {
+    await assert.rejects(setup.adapter.runAction(action, { tool: navigation.id, input: { kind: 'none' } }),
+      /navigation category.*specific analysis tool/i);
+  }
+  assert.equal(setup.calls.length, 0);
+});
+
+test('catalog refresh replaces navigation and recalculates statistics while preserving executable directory menus', async t => {
+  let menus;
+  const setup = await fixture(t, { menus: async () => menus });
+  const source = JSON.parse(await fs.readFile(path.join(setup.root, 'skills', 'xiantao', 'references', 'adapted-tools.json')));
+  const previous = { ...source, navigation: [navigationEntry('category_removed')],
+    snapshot: { ...source.snapshot, blocked_count: 12, navigation_count: 12 } };
+  const cache = path.join(setup.root, '.sandbox', 'tool-cache', 'catalog.json');
+  await fs.mkdir(path.dirname(cache), { recursive: true });
+  await fs.writeFile(cache, JSON.stringify(previous));
+  const group = { ...catalogEntry('group_plot', 'Basic plotting', ['local-file']), directory_marked: true };
+  menus = [...source.tools, group, { id: 'category_current', title: 'Current category', uuid: 'current-uuid', route: '/api' }];
+  const refreshed = await setup.adapter.runAction('catalog', { refresh: true });
+  assert.equal(refreshed.tools.length, 8);
+  assert.deepEqual(refreshed.navigation.map(item => item.id), ['category_current']);
+  assert.equal(refreshed.snapshot.blocked_count, 0);
+  assert.equal(refreshed.snapshot.navigation_count, 1);
+  assert.equal(refreshed.snapshot.menu_entry_count, 9);
+  assert.equal(refreshed.tools.find(item => item.id === 'group_plot').directory_marked, true);
+  await setup.adapter.runAction('inspect', { tool: 'group_plot' });
+  const persisted = JSON.parse(await fs.readFile(cache, 'utf8'));
+  assert.equal(persisted.snapshot.success_count, 1);
+  assert.equal(persisted.snapshot.blocked_count, 0);
+  menus = [...source.tools, group];
+  const removed = await setup.adapter.runAction('catalog', { refresh: true });
+  assert.deepEqual(removed.navigation, []);
+  assert.equal(removed.snapshot.navigation_count, 0);
+  assert.equal(removed.snapshot.menu_entry_count, 8);
+});
+
+test('catalog refresh permits a formerly navigational identifier to become a real tool', async t => {
+  let menus;
+  const setup = await fixture(t, { menus: async () => menus });
+  const source = JSON.parse(await fs.readFile(path.join(setup.root, 'skills', 'xiantao', 'references', 'adapted-tools.json')));
+  const cache = path.join(setup.root, '.sandbox', 'tool-cache', 'catalog.json');
+  await fs.mkdir(path.dirname(cache), { recursive: true });
+  await fs.writeFile(cache, JSON.stringify({ ...source, navigation: [navigationEntry()] }));
+  menus = [...source.tools, { id: 'category_test', title: 'New analysis', uuid: 'new-uuid', route: 'app1.category_test' }];
+  const refreshed = await setup.adapter.runAction('catalog', { refresh: true });
+  assert.ok(refreshed.tools.some(item => item.id === 'category_test'));
+  assert.deepEqual(refreshed.navigation, []);
+  await setup.adapter.runAction('inspect', { tool: 'category_test' });
+  assert.equal(setup.calls.filter(call => call.action === 'inspect').length, 1);
+});
+
+test('the native worker rejects a currently navigational menu before fetching its parameter schema', async t => {
+  const setup = await fixture(t);
+  const source = path.join(setup.root, 'skills', 'xiantao', 'references', 'adapted-tools.json');
+  const catalog = JSON.parse(await fs.readFile(source, 'utf8'));
+  catalog.tools.push(catalogEntry('category_test', 'Basic plotting', ['none']));
+  await fs.writeFile(source, JSON.stringify(catalog));
+  const worker = await workerFixture(setup, [{ code: 'category_test', title: 'Category', uuid: 'category_test-uuid', route: '/api' }]);
+  const result = worker('inspect', { tool: 'category_test' });
+  assert.equal(result.ok, false);
+  assert.match(result.message, /navigation category.*specific analysis tool/i);
+  await assert.rejects(fs.stat(path.join(setup.root, 'parameter-endpoint-called')), /ENOENT/);
+});
+
+test('the native menu worker keeps directory metadata and visits executable child tools', async t => {
+  const setup = await fixture(t);
+  const worker = await workerFixture(setup, [{ code: 'category_test', title: 'Category', uuid: 'category-uuid', route: '/api',
+    is_directory: true, children: [{ code: 'group_plot', title: 'Grouped comparison', uuid: 'group-uuid', route: 'app1.group_plot',
+      is_directory: true }] }]);
+  const result = worker('menus');
+  assert.equal(result.ok, true);
+  assert.equal(result.data.find(item => item.id === 'category_test').directory_marked, true);
+  assert.equal(result.data.find(item => item.id === 'group_plot').directory_marked, true);
+  assert.equal(result.data.find(item => item.id === 'group_plot').route, 'app1.group_plot');
 });
 
 test('cloud discovery is read-only and the chosen actual dataset is fixed in a v3 plan', async t => {

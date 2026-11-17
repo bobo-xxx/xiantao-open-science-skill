@@ -9,6 +9,49 @@ function unique(values) {
   return [...new Set(values.filter(Boolean))];
 }
 
+function isNavigationMenu(menu) {
+  const id = menu.code || menu.module_id || menu.id;
+  const route = typeof menu.route === 'string' ? menu.route.trim().replace(/\/+$/, '') : '';
+  return typeof id === 'string' && id.trim().startsWith('category_') && route === '/api';
+}
+
+function normalizeCatalog(catalog) {
+  const tools = [];
+  const navigationById = new Map();
+  for (const entry of [...(catalog.navigation || []), ...catalog.tools.filter(isNavigationMenu)]) {
+    const id = entry.code || entry.module_id || entry.id;
+    navigationById.set(id, {
+      id, uuid: entry.uuid, route: entry.route, title: entry.title || entry.service_title,
+      service_title: entry.service_title || entry.title, category: entry.category,
+      menu_path: entry.menu_path || entry.path || '',
+      directory_marked: entry.directory_marked === true || entry.is_directory === true,
+    });
+  }
+  const counts = {};
+  const modes = {};
+  for (const tool of catalog.tools) {
+    if (isNavigationMenu(tool)) continue;
+    tools.push(tool);
+    navigationById.delete(tool.id);
+    const status = tool.integration_status || 'discovered';
+    counts[status] = (counts[status] || 0) + 1;
+    const mode = tool.input?.mode || 'unavailable';
+    modes[mode] = (modes[mode] || 0) + 1;
+  }
+  const navigation = [...navigationById.values()].sort((left, right) => left.id.localeCompare(right.id, 'en'));
+  return {
+    ...catalog,
+    snapshot: {
+      ...catalog.snapshot, candidate_count: tools.length, unique_id_count: new Set(tools.map(tool => tool.id)).size,
+      menu_entry_count: tools.length + navigation.length, navigation_count: navigation.length,
+      success_count: tools.filter(tool => tool.schema_inspection?.status === 'available').length,
+      blocked_count: counts['service-blocked'] || 0, unsupported_count: counts.unsupported || 0,
+      integration_counts: counts, input_mode_counts: modes,
+    },
+    tools, navigation,
+  };
+}
+
 function preserveToolMetadata(existing, menu) {
   const previous = structuredClone(existing || {});
   const current = { ...previous, id: menu.id, uuid: menu.uuid, route: menu.route };
@@ -108,4 +151,4 @@ function filterCatalog(catalog, options = {}) {
   return { ...catalog, tools: tools.slice(offset, offset + limit), total: tools.length, offset, limit };
 }
 
-module.exports = { CATEGORY_TITLES, classifySchema, filterCatalog, preserveToolMetadata };
+module.exports = { CATEGORY_TITLES, classifySchema, filterCatalog, preserveToolMetadata, isNavigationMenu, normalizeCatalog };

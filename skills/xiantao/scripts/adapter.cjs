@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { classifySchema, filterCatalog, preserveToolMetadata } = require('./catalog.cjs');
+const { classifySchema, filterCatalog, preserveToolMetadata, isNavigationMenu, normalizeCatalog } = require('./catalog.cjs');
 
 const TOOL = 'violin_flat';
 const VERSION = '0.1.42';
@@ -21,13 +21,19 @@ function catalogPath(root) {
   return syncFs.existsSync(bundled) ? bundled : path.join(root, 'skills', 'xiantao', 'references', 'adapted-tools.json');
 }
 
+function assertAnalysisMenu(menu) {
+  if (isNavigationMenu(menu)) throw new Error('This entry is a navigation category. Choose a specific analysis tool from the catalog.');
+}
+
 function toolId(value = TOOL, root) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(value)) throw new Error('Choose a tool from the adapted tool catalog.');
   if (LEGACY_TOOLS.has(value)) return value;
   const directory = root || resolveRoot();
   const local = path.join(directory, '.sandbox', 'tool-cache', 'catalog.json');
-  const catalog = JSON.parse(syncFs.readFileSync(syncFs.existsSync(local) ? local : catalogPath(directory), 'utf8'));
-  if (!catalog.tools.some(tool => tool.id === value)) throw new Error('Choose a tool from the adapted tool catalog.');
+  const catalog = normalizeCatalog(JSON.parse(syncFs.readFileSync(syncFs.existsSync(local) ? local : catalogPath(directory), 'utf8')));
+  const entry = catalog.tools.find(tool => tool.id === value) || catalog.navigation.find(menu => menu.id === value);
+  if (!entry) throw new Error('Choose a tool from the adapted tool catalog.');
+  assertAnalysisMenu(entry);
   return value;
 }
 
@@ -672,7 +678,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
   };
   const event = (state, type) => { state.events.push({ time: now(), type }); };
   const localCatalog = path.join(root, '.sandbox', 'tool-cache', 'catalog.json');
-  const loadCatalog = async () => (await readJson(localCatalog, null)) || readJson(catalogPath(root));
+  const loadCatalog = async () => normalizeCatalog((await readJson(localCatalog, null)) || (await readJson(catalogPath(root))));
 
   async function rememberInspection(tool, metadata, error) {
     if (!syncFs.existsSync(localCatalog) && !syncFs.existsSync(catalogPath(root))) return;
@@ -696,7 +702,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
         entry.route = metadata.route;
         entry.uuid = metadata.uuid;
       }
-      await writeJson(localCatalog, catalog);
+      await writeJson(localCatalog, normalizeCatalog(catalog));
     });
   }
 
@@ -738,17 +744,20 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
         const menus = await remote('menus', {});
         await withLock(path.join(root, '.sandbox', 'tool-cache', 'catalog.lock'), async () => {
           const current = await loadCatalog();
-          const existing = new Map(current.tools.map(item => [item.id, item]));
+          const existing = new Map([...current.navigation, ...current.tools].map(item => [item.id, item]));
           const tools = menus.map(menu => {
             const id = menu.id || menu.module_id || menu.code;
             const previous = existing.get(id);
-            const entry = previous ? preserveToolMetadata(previous, { id, uuid: menu.uuid, route: menu.route }) : { id, title: id.replace(/_/g, ' '), purpose: 'Inspect the current tool schema to select inputs and parameters.',
+            const entry = { id, title: id.replace(/_/g, ' '), purpose: 'Inspect the current tool schema to select inputs and parameters.',
               input: { sources: [], fields: [] }, outputs: ['service-returned-files-or-body', 'skill-side-run-record'],
-              verification: 'not-validated', integration_status: 'discovered' };
+              verification: 'not-validated', integration_status: 'discovered',
+              ...(previous ? preserveToolMetadata(previous, { id, uuid: menu.uuid, route: menu.route }) : {}) };
             return { ...entry,
-            service_title: menu.title, uuid: menu.uuid, route: menu.route, category: menu.category || '' };
+              service_title: menu.title, uuid: menu.uuid, route: menu.route, category: menu.category || '',
+              directory_marked: Boolean(menu.directory_marked ?? menu.is_directory ?? entry.directory_marked) };
           });
-          await writeJson(localCatalog, { ...current, snapshot: { ...current.snapshot, menus_refreshed_at: now(), candidate_count: tools.length }, tools });
+          await writeJson(localCatalog, normalizeCatalog({ ...current, navigation: [],
+            snapshot: { ...current.snapshot, menus_refreshed_at: now() }, tools }));
         });
       }
       return filterCatalog(await loadCatalog(), options);
@@ -1142,6 +1151,7 @@ async function remoteWorker({ root, action, options }) {
     const tool = toolId(options.tool, root);
     const storage = await lib('storage');
     const menu = await xiantao.resolveToolMenuByCode(auth, await storage.resolveXiantaoToolProductUuid(), tool);
+    assertAnalysisMenu(menu);
     if (options.tool_identity && (options.tool_identity.uuid !== menu.uuid || options.tool_identity.route !== menu.route)) {
       throw new Error('The selected tool identity changed. Inspect the current tool and create a new plan.');
     }
@@ -1187,7 +1197,8 @@ async function remoteWorker({ root, action, options }) {
     function visit(nodes, category) {
       for (const menu of nodes) {
         const group = String(menu.code || '').startsWith('module_') ? menu.code.slice(7) : category;
-        if (xiantao.isRunnableToolMenu(menu)) entries.push({ id: menu.code, title: menu.title, uuid: menu.uuid, route: menu.route, category: group || '' });
+        if (xiantao.isRunnableToolMenu(menu)) entries.push({ id: menu.code, title: menu.title, uuid: menu.uuid,
+          route: menu.route, category: group || '', directory_marked: menu.is_directory === true });
         visit(menu.children || [], group);
       }
     }

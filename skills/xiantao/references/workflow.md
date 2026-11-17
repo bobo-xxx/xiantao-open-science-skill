@@ -31,6 +31,8 @@ console.log(JSON.stringify(result));
 
 Use `run(action, options)` for subsequent actions. It supplies the materializer's returned `root` on every call. Materialization returns `root`, `adapter_path`, `manifest_sha256`, `file_count`, and `changed_files`. On reuse it checks the installed resources and the materialized files, then refreshes managed files whose previous contents still match the recorded inventory. Resolve a reported local resource modification before continuing an update. For a separate process, use `child_process` with the materialized adapter.
 
+After an installed Skill update, repeat the bootstrap above in the same Notebook directory and rebind `adapter` and `run` to the newly loaded module. Materialization refreshes managed resources and invalidates the derived catalog cache when its bundled source changes. Continue with the existing runtime root and run IDs.
+
 ```js
 var cp = require('node:child_process');
 var output = cp.execFileSync(process.execPath, [adapterPath, 'doctor', '--json', JSON.stringify({ root: runtimeRoot })], {
@@ -67,6 +69,8 @@ var matches = await run('catalog', { query: 'km', offset: 0, limit: 20 });
 ```
 
 `catalog` accepts `query`, `category`, `input_mode`, `integration_status`, `verification`, `offset`, and `limit`. A filtered or paginated request uses a default page size of 20. Use returned catalog values for filters and retrieve further pages when needed. A call without options returns the complete inventory in its original catalog shape.
+
+Choose executable candidates from `tools`. The separate `navigation` array describes category menus and their hierarchy. `snapshot.candidate_count` counts tool candidates, `navigation_count` counts navigation entries, and `menu_entry_count` counts both. Refresh uses the same distinction and recomputes tool status counts. Select a specific analysis within a navigation category before requesting its parameters.
 
 `catalog({ refresh: true })` updates menu discovery for the current account. A subsequent `inspect({ tool })` fetches that selected tool's live schema. The build-time inventory scan performs the complete schema survey. Normal analysis queries the selected tool and relevant input or parameter candidates.
 

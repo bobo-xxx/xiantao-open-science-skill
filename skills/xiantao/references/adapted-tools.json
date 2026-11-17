@@ -2,26 +2,25 @@
   "schema_version": 3,
   "scope": "open-science-skill",
   "snapshot": {
-    "queried_at": "2026-11-16T09:58:22.939Z",
+    "queried_at": "2026-11-17T06:24:00.591Z",
     "cli_version": "0.1.42",
-    "candidate_count": 402,
-    "unique_id_count": 402,
+    "candidate_count": 390,
+    "unique_id_count": 390,
+    "menu_entry_count": 402,
+    "navigation_count": 12,
     "success_count": 390,
-    "blocked_count": 12,
+    "blocked_count": 0,
     "unsupported_count": 1,
     "integration_counts": {
       "integrated": 389,
-      "service-blocked": 12,
       "unsupported": 1
     },
     "input_mode_counts": {
       "upload": 302,
       "cloud": 42,
       "record": 45,
-      "unavailable": 12,
       "unsupported": 1
-    },
-    "verification_updated_at": "2026-11-16T11:05:38.608Z"
+    }
   },
   "tools": [
     {
@@ -3324,354 +3323,6 @@
         "queried_at": "2026-11-16T09:34:15.449Z",
         "attempts": 1,
         "sha256": "94a5cb2f7414f75a3bf316758d064ecae63f148bf89841eb4d7224f49108a835"
-      },
-      "category_title": "Basic visualization"
-    },
-    {
-      "id": "category_clinical",
-      "title": "Category clinical",
-      "service_title": "临床相关",
-      "category": "clinical",
-      "route": "/api",
-      "uuid": "1d27999d-ec39-4f02-9dc5-6dd3ec3334bc",
-      "menu_path": "-5-",
-      "directory_marked": true,
-      "purpose": "Run category clinical in clinical analysis.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:38:56.500Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Clinical analysis"
-    },
-    {
-      "id": "category_cluster",
-      "title": "Category cluster",
-      "service_title": "聚类",
-      "category": "diff",
-      "route": "/api",
-      "uuid": "84c150f9-6265-4168-887e-e76f5e2c47d6",
-      "menu_path": "-2-",
-      "directory_marked": true,
-      "purpose": "Run category cluster in differential expression.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:37:09.485Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Differential expression"
-    },
-    {
-      "id": "category_comparison",
-      "title": "Category comparison",
-      "service_title": "类别比较",
-      "category": "basic",
-      "route": "/api",
-      "uuid": "b94d1171-a321-4b31-b192-3edd4c31725c",
-      "menu_path": "-1-",
-      "directory_marked": true,
-      "purpose": "Run category comparison in basic visualization.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:33:40.002Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Basic visualization"
-    },
-    {
-      "id": "category_diagnosis",
-      "title": "Category diagnosis",
-      "service_title": "诊断类",
-      "category": "clinical",
-      "route": "/api",
-      "uuid": "3aa07808-3af4-47a7-93dc-3ac3ca43ef96",
-      "menu_path": "-5-",
-      "directory_marked": true,
-      "purpose": "Run category diagnosis in clinical analysis.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:39:12.900Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Clinical analysis"
-    },
-    {
-      "id": "category_diff",
-      "title": "Category diff",
-      "service_title": "差异可视化",
-      "category": "diff",
-      "route": "/api",
-      "uuid": "b7345a37-f7d2-41d3-88a6-07a7231ca191",
-      "menu_path": "-2-",
-      "directory_marked": true,
-      "purpose": "Run category diff in differential expression.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:36:23.596Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Differential expression"
-    },
-    {
-      "id": "category_diff_analysis",
-      "title": "Category diff analysis",
-      "service_title": "差异分析",
-      "category": "diff",
-      "route": "/api",
-      "uuid": "21e94830-05aa-42ed-9393-b058bf106dc7",
-      "menu_path": "-2-",
-      "directory_marked": true,
-      "purpose": "Run category diff analysis in differential expression.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:36:47.436Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Differential expression"
-    },
-    {
-      "id": "category_gokegg",
-      "title": "Category gokegg",
-      "service_title": "GOKEGG",
-      "category": "enrich",
-      "route": "/api",
-      "uuid": "b43ac3c4-89b8-4bf7-82df-b47641851530",
-      "menu_path": "-3-",
-      "directory_marked": true,
-      "purpose": "Run category gokegg in functional enrichment.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:37:24.277Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Functional enrichment"
-    },
-    {
-      "id": "category_gokegg_logfc",
-      "title": "Category gokegg logfc",
-      "service_title": "GOKEGG联合logFC",
-      "category": "enrich",
-      "route": "/api",
-      "uuid": "fc9351ba-a4d6-4398-84c2-a6a116d9325c",
-      "menu_path": "-3-",
-      "directory_marked": true,
-      "purpose": "Run category gokegg logfc in functional enrichment.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:37:37.334Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Functional enrichment"
-    },
-    {
-      "id": "category_gsea",
-      "title": "Category GSEA",
-      "service_title": "GSEA分析",
-      "category": "enrich",
-      "route": "/api",
-      "uuid": "1005fe10-2f09-45f3-9e54-a13627683766",
-      "menu_path": "-3-",
-      "directory_marked": true,
-      "purpose": "Run category gsea in functional enrichment.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:37:45.562Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Functional enrichment"
-    },
-    {
-      "id": "category_heatmap",
-      "title": "Category heatmap",
-      "service_title": "热图",
-      "category": "diff",
-      "route": "/api",
-      "uuid": "d8779875-bb2c-4408-870e-34f958438c21",
-      "menu_path": "-2-",
-      "directory_marked": true,
-      "purpose": "Run category heatmap in differential expression.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:36:55.834Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Differential expression"
-    },
-    {
-      "id": "category_prognosis",
-      "title": "Category prognosis",
-      "service_title": "预后类",
-      "category": "clinical",
-      "route": "/api",
-      "uuid": "e9441154-5e86-4655-99f0-30d18384eb9e",
-      "menu_path": "-5-",
-      "directory_marked": true,
-      "purpose": "Run category prognosis in clinical analysis.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:39:34.155Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
-      },
-      "category_title": "Clinical analysis"
-    },
-    {
-      "id": "category_relation",
-      "title": "Category relation",
-      "service_title": "关系情况",
-      "category": "basic",
-      "route": "/api",
-      "uuid": "a7ba9525-9b39-47f7-b055-c79d3a89fc7c",
-      "menu_path": "-1-",
-      "directory_marked": true,
-      "purpose": "Run category relation in basic visualization.",
-      "outputs": [
-        "service-returned-figure-and-data-files",
-        "skill-side-run-record"
-      ],
-      "verification": "not-validated",
-      "integration_status": "service-blocked",
-      "input": {
-        "sources": [],
-        "fields": [],
-        "schema_source": "authenticated-dynamic-inspect-and-prepare"
-      },
-      "schema_inspection": {
-        "status": "failed",
-        "queried_at": "2026-11-16T09:34:43.194Z",
-        "attempts": 2,
-        "error": "错误id：f972d770a8698b945a79e5188a13865b  错误情况(mu)已提交到后台，相关人员会及时跟进处理！"
       },
       "category_title": "Basic visualization"
     },
@@ -24256,6 +23907,128 @@
         "sha256": "31dbba0d4b94f35977d8bce052b3fa7d23f69f81ff4156c001d4e606fb923bb0"
       },
       "category_title": "Other analyses"
+    }
+  ],
+  "navigation": [
+    {
+      "id": "category_clinical",
+      "uuid": "1d27999d-ec39-4f02-9dc5-6dd3ec3334bc",
+      "route": "/api",
+      "title": "Category clinical",
+      "service_title": "临床相关",
+      "category": "clinical",
+      "menu_path": "-5-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_cluster",
+      "uuid": "84c150f9-6265-4168-887e-e76f5e2c47d6",
+      "route": "/api",
+      "title": "Category cluster",
+      "service_title": "聚类",
+      "category": "diff",
+      "menu_path": "-2-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_comparison",
+      "uuid": "b94d1171-a321-4b31-b192-3edd4c31725c",
+      "route": "/api",
+      "title": "Category comparison",
+      "service_title": "类别比较",
+      "category": "basic",
+      "menu_path": "-1-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_diagnosis",
+      "uuid": "3aa07808-3af4-47a7-93dc-3ac3ca43ef96",
+      "route": "/api",
+      "title": "Category diagnosis",
+      "service_title": "诊断类",
+      "category": "clinical",
+      "menu_path": "-5-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_diff",
+      "uuid": "b7345a37-f7d2-41d3-88a6-07a7231ca191",
+      "route": "/api",
+      "title": "Category diff",
+      "service_title": "差异可视化",
+      "category": "diff",
+      "menu_path": "-2-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_diff_analysis",
+      "uuid": "21e94830-05aa-42ed-9393-b058bf106dc7",
+      "route": "/api",
+      "title": "Category diff analysis",
+      "service_title": "差异分析",
+      "category": "diff",
+      "menu_path": "-2-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_gokegg",
+      "uuid": "b43ac3c4-89b8-4bf7-82df-b47641851530",
+      "route": "/api",
+      "title": "Category gokegg",
+      "service_title": "GOKEGG",
+      "category": "enrich",
+      "menu_path": "-3-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_gokegg_logfc",
+      "uuid": "fc9351ba-a4d6-4398-84c2-a6a116d9325c",
+      "route": "/api",
+      "title": "Category gokegg logfc",
+      "service_title": "GOKEGG联合logFC",
+      "category": "enrich",
+      "menu_path": "-3-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_gsea",
+      "uuid": "1005fe10-2f09-45f3-9e54-a13627683766",
+      "route": "/api",
+      "title": "Category GSEA",
+      "service_title": "GSEA分析",
+      "category": "enrich",
+      "menu_path": "-3-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_heatmap",
+      "uuid": "d8779875-bb2c-4408-870e-34f958438c21",
+      "route": "/api",
+      "title": "Category heatmap",
+      "service_title": "热图",
+      "category": "diff",
+      "menu_path": "-2-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_prognosis",
+      "uuid": "e9441154-5e86-4655-99f0-30d18384eb9e",
+      "route": "/api",
+      "title": "Category prognosis",
+      "service_title": "预后类",
+      "category": "clinical",
+      "menu_path": "-5-",
+      "directory_marked": true
+    },
+    {
+      "id": "category_relation",
+      "uuid": "a7ba9525-9b39-47f7-b055-c79d3a89fc7c",
+      "route": "/api",
+      "title": "Category relation",
+      "service_title": "关系情况",
+      "category": "basic",
+      "menu_path": "-1-",
+      "directory_marked": true
     }
   ]
 }

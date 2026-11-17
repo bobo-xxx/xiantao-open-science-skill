@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { CATEGORY_TITLES, classifySchema, preserveToolMetadata } = require('../skills/xiantao/scripts/catalog.cjs');
+const { CATEGORY_TITLES, classifySchema, preserveToolMetadata, isNavigationMenu, normalizeCatalog } = require('../skills/xiantao/scripts/catalog.cjs');
 
 const VERSION = '0.1.42';
 function sha256(value) {
@@ -32,7 +32,7 @@ async function writeJson(file, data) {
   await fs.rename(temporary, file);
 }
 
-function menuCandidates(menus) {
+function menuEntries(menus) {
   const candidates = [];
   function visit(items, category = 'other') {
     for (const item of items) {
@@ -48,6 +48,10 @@ function menuCandidates(menus) {
   }
   visit(menus);
   return candidates;
+}
+
+function menuCandidates(menus) {
+  return menuEntries(menus).filter(menu => !isNavigationMenu(menu));
 }
 
 function englishTitle(id) {
@@ -94,7 +98,9 @@ async function collectToolCatalog(options) {
     concurrency = 2, attempts = 2, now = () => new Date().toISOString(), progress = () => {} } = options;
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 3) throw new Error('Use a catalog concurrency between 1 and 3.');
   if (!Number.isInteger(attempts) || attempts < 1 || attempts > 3) throw new Error('Use between 1 and 3 schema query attempts.');
-  const candidates = menuCandidates(menus);
+  const entries = menuEntries(menus);
+  const candidates = entries.filter(menu => !isNavigationMenu(menu));
+  const navigation = entries.filter(isNavigationMenu).map(menu => ({ ...menu, title: englishTitle(menu.id) }));
   const known = new Map(previousCatalog.tools.map(tool => [tool.id, tool]));
   const collected = new Array(candidates.length);
   let cursor = 0;
@@ -131,19 +137,8 @@ async function collectToolCatalog(options) {
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, candidates.length) }, worker));
   const tools = collected.sort((left, right) => left.id.localeCompare(right.id, 'en'));
-  const counts = {};
-  const modes = {};
-  for (const tool of tools) {
-    counts[tool.integration_status] = (counts[tool.integration_status] || 0) + 1;
-    const mode = tool.input.mode || 'unavailable';
-    modes[mode] = (modes[mode] || 0) + 1;
-  }
-  const catalog = { schema_version: 3, scope: 'open-science-skill',
-    snapshot: { queried_at: now(), cli_version: VERSION, candidate_count: candidates.length,
-      unique_id_count: new Set(candidates.map(menu => menu.id)).size,
-      success_count: tools.filter(tool => tool.schema_inspection.status === 'available').length,
-      blocked_count: counts['service-blocked'] || 0, unsupported_count: counts.unsupported || 0,
-      integration_counts: counts, input_mode_counts: modes }, tools };
+  const catalog = normalizeCatalog({ schema_version: 3, scope: 'open-science-skill',
+    snapshot: { queried_at: now(), cli_version: VERSION }, tools, navigation });
   await writeJson(path.join(cacheDirectory, 'inventory.json'), catalog);
   return catalog;
 }

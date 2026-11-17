@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { classifySchema, filterCatalog, preserveToolMetadata } = require('../skills/xiantao/scripts/catalog.cjs');
+const { classifySchema, filterCatalog, preserveToolMetadata, isNavigationMenu, normalizeCatalog } = require('../skills/xiantao/scripts/catalog.cjs');
 const { menuCandidates, collectToolCatalog } = require('../scripts/refresh-tool-catalog.cjs');
 
 const project = path.resolve(__dirname, '..');
@@ -35,6 +35,62 @@ test('catalog discovery includes executable menus carrying a directory marker', 
   assert.deepEqual(candidates.map(item => item.id), ['group_plot', 'violin_flat']);
   assert.equal(candidates[0].category, 'basic');
   assert.equal(candidates[0].directory_marked, true);
+});
+
+test('catalog discovery traverses navigation categories without inspecting them as tools', async t => {
+  const directory = await cacheDirectory(t);
+  const menus = [menu('category_gsea', { route: '/api', is_directory: true,
+    children: [menu('gsea_analysis'), menu('group_plot', { is_directory: true })] }),
+    menu('category_named_analysis')];
+  assert.deepEqual(menuCandidates(menus).map(item => item.id), ['gsea_analysis', 'group_plot', 'category_named_analysis']);
+  const inspected = [];
+  const catalog = await collectToolCatalog({ menus, cacheDirectory: directory, inspect: async entry => {
+    inspected.push(entry.id);
+    return { args_data: [upload('main')] };
+  } });
+  assert.deepEqual(inspected.sort(), ['category_named_analysis', 'group_plot', 'gsea_analysis']);
+  assert.deepEqual(catalog.navigation.map(entry => entry.id), ['category_gsea']);
+  assert.equal(catalog.snapshot.candidate_count, 3);
+  assert.equal(catalog.snapshot.navigation_count, 1);
+  assert.equal(catalog.snapshot.menu_entry_count, 4);
+  assert.equal(catalog.snapshot.blocked_count, 0);
+});
+
+test('navigation recognition works for raw menus and historical flattened identities', () => {
+  assert.equal(isNavigationMenu(menu('category_gsea', { route: '/api', is_directory: true })), true);
+  assert.equal(isNavigationMenu({ module_id: 'category_gsea', route: '/api' }), true);
+  assert.equal(isNavigationMenu({ id: 'category_gsea', route: '/api/', directory_marked: true }), true);
+  assert.equal(isNavigationMenu(menu('group_plot', { is_directory: true })), false);
+  assert.equal(isNavigationMenu(menu('category_named_analysis')), false);
+});
+
+test('legacy catalog normalization corrects navigation errors while retaining real service failures', () => {
+  const legacy = { schema_version: 3, snapshot: { queried_at: 'original-query', candidate_count: 3, blocked_count: 2 }, tools: [
+    { id: 'category_gsea', uuid: 'category-uuid', route: '/api', title: 'GSEA category', directory_marked: true,
+      integration_status: 'service-blocked', schema_inspection: { status: 'failed', error: 'Category request rejected' } },
+    { id: 'group_plot', route: 'app1.group_plot', directory_marked: true, integration_status: 'integrated',
+      verification: 'remote-validated', schema_inspection: { status: 'available' }, input: { mode: 'upload' } },
+    { id: 'broken_analysis', route: 'app1.broken_analysis', integration_status: 'service-blocked',
+      schema_inspection: { status: 'failed', error: 'Real tool failure' }, input: { sources: [] } },
+  ] };
+  const original = structuredClone(legacy);
+  const catalog = normalizeCatalog(legacy);
+  assert.deepEqual(legacy, original);
+  assert.deepEqual(catalog.tools.map(entry => entry.id), ['group_plot', 'broken_analysis']);
+  assert.equal(catalog.tools[0].verification, 'remote-validated');
+  assert.equal(catalog.tools[1].schema_inspection.error, 'Real tool failure');
+  assert.equal(catalog.navigation[0].id, 'category_gsea');
+  assert.equal(catalog.navigation[0].schema_inspection, undefined);
+  assert.equal(catalog.navigation[0].integration_status, undefined);
+  assert.equal(catalog.snapshot.queried_at, 'original-query');
+  assert.equal(catalog.snapshot.candidate_count, 2);
+  assert.equal(catalog.snapshot.unique_id_count, 2);
+  assert.equal(catalog.snapshot.menu_entry_count, 3);
+  assert.equal(catalog.snapshot.navigation_count, 1);
+  assert.equal(catalog.snapshot.success_count, 1);
+  assert.equal(catalog.snapshot.blocked_count, 1);
+  assert.deepEqual(catalog.snapshot.integration_counts, { integrated: 1, 'service-blocked': 1 });
+  assert.deepEqual(catalog.snapshot.input_mode_counts, { upload: 1, unavailable: 1 });
 });
 
 test('schema classification covers the CLI input families and demo availability', () => {

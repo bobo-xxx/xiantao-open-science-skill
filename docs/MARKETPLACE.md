@@ -1,10 +1,12 @@
 # 标准 Skill 市场交付
 
-核对日期为 2026-11-16。
+核对日期为 2026-11-17。
 
 ## 当前状态
 
-`xiantao` 标准 Skill 已扩展为完整内置目录与在线动态参数。当前 402 条菜单候选中，389 个工具具备现有 CLI 的调用路径，7 个工具已完成真实运行及交付验证。32 文件标准 ZIP 已通过临时干净 Skill Store 原生导入，本地测试 140 项全部通过。最终五个场景共交付 39 个产物，升级复查及包摘要见[验收记录](VALIDATION.md)，后续阶段见[开发路线图](ROADMAP.md)。
+`xiantao` 标准 Skill 采用完整内置目录与在线动态参数。2026-11-16 的 402 项菜单扫描经复核包含 12 个导航节点和 390 个分析模块，其中 389 个模块具备现有 CLI 的调用路径，1 个 `XTData` 模块超出现有输入表达能力。旧版客户端误将导航节点作为模块查询参数，2026-11-17 已完成分类修复与线上菜单复核。
+
+本轮 149 项本地回归全部通过。454,301 字节、32 文件的最终 ZIP 已原生替换常用 App 的 `imported-xiantao`，文件摘要与源码逐项一致，启用状态和 Agent 访问设置核对通过，重复导入返回 `unchanged`。测试配置中的旧 Session 缓存升级、新 Session 资源准备，以及上传、云端、历史记录三类真实任务均通过，20 个新产物全部交付并完成可打开性核验。正式 App 的 Imported 列表与 `xiantao` 详情已实际确认可见。历史 7 个工具的真实执行及 39 个产物记录保留对应日期。包摘要和证据见[验收记录](VALIDATION.md)，阶段状态见[开发路线图](ROADMAP.md)。
 
 开发源码与提交记录保存在用户个人私有仓库。官方市场投稿时准备公开源码来源、固定提交与版本配置，按维护者流程审核和发布。[开发仓库](https://github.com/bobo-xxx/xiantao-open-science-skill)
 
@@ -56,6 +58,8 @@ Provider 使用一个 `release.config.json` 引用 upstream Git 中已提交的 
 xlsx 0.18.5 声明 Apache-2.0，standalone parser 随同原始 `LICENSE` 分发，正文位于 `skills/xiantao/vendor/xlsx/LICENSE`。市场逐项审核各组件的许可范围和通知，Skill 的 MIT 声明适用于本项目自有代码。最终展示的包许可表达及证据由维护者结合实际分发内容审核。[市场第三方通知要求](https://github.com/aipoch/openscience-skill-marketplace/blob/a1d820df61b3c8a72992916178ae8e3836aabe66/authoring/README.md#independent-providers)
 
 ## 导入与发布验收
+
+常用 App 的更新通过 `settings:import-skill-zip` 传入最终 ZIP 和 `replaceId: 'imported-xiantao'`，沿用该 Skill ID。更新前后核对启用状态、Agent 访问设置、包内文件摘要，以及已有 Session 重新读取和物化后的资源摘要。原生替换接口通过 App 发布目录刷新通知，旧 Session 在后续调用中重新加载工作流入口与适配器。正式替换结果在[验收记录](VALIDATION.md)中记录。
 
 1. 固化公开源码版本，记录真实仓库、40 位提交和 Skill 目录。
 2. 生成资源清单和标准 Skill 归档，核对包内脚本、依赖、引用、assets 与许可文件，记录包摘要。
