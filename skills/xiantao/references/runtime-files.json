@@ -27,13 +27,18 @@
     },
     {
       "path": "scripts/adapter.cjs",
-      "bytes": 86309,
-      "sha256": "5dc080a83358627fad248b850f41959dff72de9dd61f327b1eebc9d133621ab2"
+      "bytes": 88047,
+      "sha256": "543bf95571db363216918304be2293b9f30ef208fd8b68863cd2107da3d7de04"
     },
     {
       "path": "scripts/catalog.cjs",
       "bytes": 7446,
       "sha256": "5afa5809ef7e03c5be9845607c4737526e4cfe91f3b9e258746d61fe960659c0"
+    },
+    {
+      "path": "scripts/connector-client.cjs",
+      "bytes": 19397,
+      "sha256": "f2a0fe91e0079c2ef6e063200333ae067fe07cf81bf6a8a596f1610126fb7ac5"
     },
     {
       "path": "scripts/runtime.cjs",

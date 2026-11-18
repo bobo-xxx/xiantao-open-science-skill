@@ -46,7 +46,7 @@ test('a local plan and rejected preparation do not upload', async t => {
   const plan = await adapter.runAction('plan', { file });
   assert.equal(plan.state, 'planned');
   assert.equal(plan.input.sha256.length, 64);
-  assert.equal(plan.skill_version, '0.3.0');
+  assert.equal(plan.skill_version, '0.4.0');
   assert.equal(plan.cli_version, '0.1.42');
   assert.equal(plan.module_version, null);
   await assert.rejects(adapter.runAction('prepare', { run_id: plan.run_id }), /Approve/);

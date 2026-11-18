@@ -92,7 +92,7 @@ async function prepareMarketplaceRuntime(options = {}) {
   ]);
   const cliTarget = await resetGeneratedDirectory(skillDirectory, 'vendor/xiantao');
   const xlsxTarget = await resetGeneratedDirectory(skillDirectory, 'vendor/xlsx');
-  const files = ['LICENSE', 'scripts/adapter.cjs', 'scripts/catalog.cjs', 'scripts/runtime.cjs', 'references/adapted-tools.json'];
+  const files = ['LICENSE', 'scripts/adapter.cjs', 'scripts/catalog.cjs', 'scripts/connector-client.cjs', 'scripts/runtime.cjs', 'references/adapted-tools.json'];
   for (const resource of sourceResources) {
     const relative = `vendor/xiantao/dist/lib/${resource.relative}`;
     await writeFile(path.join(skillDirectory, relative), resource.content);

@@ -9,7 +9,7 @@
 - 17 个已接入模块有真实服务调用和产物交付证据，372 个待逐项实测。验证按模块计数，证据包括单模块测试和四个多模块研究案例。[工具清单](skills/xiantao/references/adapted-tools.json)
 - [仙桃 skill](skills/xiantao/SKILL.md) 和 [工作流说明](skills/xiantao/references/workflow.md) 规定计划、确认、上传、执行、恢复和产物交付。
 - 仙桃 `status` 已返回 `authorized=true`，`inspect` 已成功。[合成测试文件](skills/xiantao/assets/synthetic.xlsx) 含两组共 24 行人工数据，`group`／`value` 符合当前 schema 的首列分类、第二列数值布局。
-- 当前版本为 Skill 0.3.0。开发沙盒使用 `personal-xiantao`，常用 Open-Science 使用原生 ZIP 导入的 `imported-xiantao`。包摘要、回归和会话证据见[验收记录](docs/VALIDATION.md)。
+- 当前版本为 Skill 0.4.0。开发沙盒使用 `personal-xiantao`，常用 Open-Science 使用原生 ZIP 导入的 `imported-xiantao`。包摘要、回归和会话证据见[验收记录](docs/VALIDATION.md)。
 - 后续开发顺序、阶段状态和完成条件见 [开发路线图](docs/ROADMAP.md)。
 - Open-Science Agent 与 DeepSeek 的沙盒配置及 onboarding 已完成，`doctor.ready=true`，Main model 已设为 `deepseek-flash`。真实 Flash Agent 已通过账号、工具参数检查及宿主记录交付测试。
 - 合成数据任务已完成，PDF、TIFF 和脱敏运行记录已发布到 AIPOCH Open-Science，宿主文件摘要及产物来源核验通过。
@@ -73,7 +73,15 @@ node scripts/sandbox.cjs stop
 
 ## 仙桃账号登录
 
-在此 sandbox 的 Open-Science 会话中使用 `$xiantao`，执行 `doctor` 与 `status`。尚未授权时执行 `login`，用自己的仙桃账号打开返回链接并完成授权，再执行 `status`。模型授权与仙桃授权分别完成。
+Open-Science 1.2.1 支持通过本地连接器绑定系统凭证。安装普通 Skill ZIP 后，解压连接器包到固定的本机目录，在该目录运行 `node connector/setup.mjs`。首次在浏览器完成仙桃授权后，程序会通过 Open-Science 保存凭证。以后新建会话可使用同一绑定，运行目录和分析记录仍各自独立。凭证过期时运行 `node connector/setup.mjs --reauthorize`。[连接器安装与续期](connector/README.md)
+
+```powershell
+node scripts/package-connector.cjs
+```
+
+该命令生成 `dist/xiantao.zip` 和独立的 `dist/xiantao-connector.zip`。
+
+未配置连接器时，可在 Notebook 明确选择原生登录流程。执行 `doctor` 与 `status`，按返回的 `login` 链接授权，再检查 `status`。已有原生运行在原会话和运行目录里继续恢复。
 
 从本地 PowerShell 检查同一适配器可使用以下命令。
 

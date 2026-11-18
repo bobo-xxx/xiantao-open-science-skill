@@ -1,6 +1,20 @@
 # 验收记录
 
-更新日期为 2026-11-18。
+更新日期为 2026-11-19。
+
+## 2026-11-19 首次浏览器授权与重启复用
+
+在 Windows 上用 Open-Science 1.2.2 创建独立测试配置，初始凭证和连接器均为 0。使用仙桃连接器 0.4.0 打开原生授权页，在浏览器确认后，设置命令返回 `authorized`，经 SDK 核对凭证已存入并绑定到启用的连接器。正常重启测试实例后，原有凭证和连接器绑定仍可用。再次运行设置命令返回 `reused`，发现 5 个工具，全程只需在浏览器确认一次。[脱敏回执](../.sandbox/credential-first-login-20261119/acceptance.json)
+
+## 2026-11-18 Open-Science 凭证接入
+
+Skill 0.4.0 与独立 Windows 本地 stdio 连接器通过 219 项本地回归。测试覆盖凭证绑定和续期、传输中断、隔离工作区、校验值、长操作轮询以及原生运行恢复。正式 Open-Science 原生导入的 33 个 Skill 文件与 ZIP 逐项一致。独立包解压后可启动，不需要另装 npm 依赖。[连接器设置](../connector/README.md) [测试输出](../.sandbox/credential-acceptance/unit-tests.txt) [安装核验](../.sandbox/credential-acceptance/installation.json)
+
+Windows 实际 Notebook 先以一次性测试值核对了凭证库注入，未向仙桃发请求，测试连接器和凭证已清理。随后把此前已授权的仙桃账号存入 Open-Science 凭证库，系统发现 5 个工具，真实 `host.mcp` 调用返回 `authorized=true`。使用更新后的客户端只读恢复两条原生运行，均沿原运行目录，状态及运行记录摘要未变。[宿主注入](../.sandbox/credential-acceptance/host-smoke.json) [授权状态](../.sandbox/credential-acceptance/probe-status.json) [旧运行恢复](../.sandbox/credential-acceptance/legacy-recovery.json)
+
+首次尝试重启时，桌面窗口持有 Chromium 文件锁，宿主凭证检查返回 `cookies` 读取 `EBUSY`。经用户确认，完整退出并重新打开桌面应用，核对新后端进程和 Notebook 就绪状态。[重启核验](../.sandbox/credential-acceptance/restart.json)
+
+重启后的两个独立 Notebook 均通过凭证库复用原仙桃授权。合成工作簿的 `violin_flat` 云雨图只提交一次，交付 PDF、TIFF、XLSX、报告 ZIP 和可分享运行记录。5 个 Artifact 均从宿主重新下载并核对大小、SHA-256 及实际 Notebook 生成记录。另一个只读会话返回 10 条云端候选及 1 条已保存的 GSEA 分析记录，提交次数为 0。两个 Notebook 的连接器工作区不同，扫描的 78 个文件中未发现仙桃凭证值或原生 token 文件。再次运行本地设置命令，结果为 `reused`，连接器仍发现 5 个工具。[独立实测核验](../.sandbox/credential-acceptance/independent-live.json) [凭证文件扫描](../.sandbox/credential-acceptance/credential-disclosure-check.json) [设置复用](../.sandbox/credential-acceptance/setup-repeat.json)
 
 ## 2026-11-18 验证记录与案例接续收尾
 

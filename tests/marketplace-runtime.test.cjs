@@ -25,6 +25,7 @@ async function fixture(t) {
   await fs.writeFile(path.join(skillDirectory, 'scripts', 'adapter.cjs'), "module.exports = { marker: 'fixture-adapter' };\n");
   await fs.copyFile(path.join(project, 'skills', 'xiantao', 'scripts', 'runtime.cjs'), path.join(skillDirectory, 'scripts', 'runtime.cjs'));
   await fs.copyFile(path.join(project, 'skills', 'xiantao', 'scripts', 'catalog.cjs'), path.join(skillDirectory, 'scripts', 'catalog.cjs'));
+  await fs.copyFile(path.join(project, 'skills', 'xiantao', 'scripts', 'connector-client.cjs'), path.join(skillDirectory, 'scripts', 'connector-client.cjs'));
   await fs.writeFile(path.join(skillDirectory, 'references', 'adapted-tools.json'), JSON.stringify({ schema_version: 2, tools: [{ id: 'violin_flat' }] }));
   const build = () => prepareMarketplaceRuntime({ root: project, skillDirectory });
   await build();

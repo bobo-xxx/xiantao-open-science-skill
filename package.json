@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "description": "Isolated Xiantao skill prototype for AIPOCH Open-Science",
-  "engines": { "node": ">=22.13.0" },
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "sandbox": "node scripts/sandbox.cjs",
@@ -11,6 +13,8 @@
   },
   "dependencies": {
     "@helixlife-ai/xiantao": "0.1.42",
-    "xlsx": "0.18.5"
+    "@modelcontextprotocol/sdk": "1.31.0",
+    "xlsx": "0.18.5",
+    "zod": "3.25.76"
   }
 }

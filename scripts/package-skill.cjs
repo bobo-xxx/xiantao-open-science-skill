@@ -11,6 +11,7 @@ const REQUIRED_RUNTIME_FILES = [
   'LICENSE',
   'scripts/adapter.cjs',
   'scripts/catalog.cjs',
+  'scripts/connector-client.cjs',
   'scripts/runtime.cjs',
   'references/adapted-tools.json',
   'vendor/xiantao/package.json',

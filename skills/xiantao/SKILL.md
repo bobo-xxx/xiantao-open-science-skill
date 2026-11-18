@@ -14,9 +14,7 @@ Keep skill instructions in English. Use the user's requested response language, 
 
 ## Execution entry point
 
-Use actual `repl_execute` and `host.skills.read` to load `scripts/runtime.cjs`, then materialize the packaged resources into `path.join(process.cwd(), 'xiantao-runtime')`. Load the returned `adapter_path` and pass the returned `root` to every `runAction`. Use the host interfaces and complete code in [Environment and entry points](references/workflow.md#environment-and-entry-points).
-
-Read [references/workflow.md](references/workflow.md) on first use, recovery, or artifact publication. Start with `doctor` and `status`. When login is needed, return the link from `login`, let the user authorize their account, and check `status` again.
+Use the Notebook bootstrap in [Environment and entry points](references/workflow.md#environment-and-entry-points) on first use or after a Skill update. It loads the Xiantao connector client, runs `doctor` and `status`, and uses Open-Science credentials in new Sessions. For missing authorization, connector availability, and recovery of existing local runs, follow that section's recovery instructions.
 
 ## Tool and input selection
 
@@ -28,7 +26,7 @@ Follow [Inputs and tool selection](references/workflow.md#inputs-and-tool-select
 
 Offer defaults, main parameters, or detailed parameters when the request leaves that choice open. Apply explicit fields directly and clarify an ambiguous editing scope. Follow [Editing parameters](references/workflow.md#editing-parameters).
 
-Create a `plan` for the selected tool and input. Show the input identity, adopted parameters, cloud processing destination, expected outputs, and run record. Apply [Execution authorization and previews](references/workflow.md#execution-authorization-and-previews) to associate the user's request and choices with the plan, then call `approve` with its `run_id` and `approval_digest`.
+Create a `plan` for the selected tool and input. Show the input identity, adopted parameters, cloud processing destination, expected outputs, and run record. Apply [Execution authorization and previews](references/workflow.md#execution-authorization-and-previews) to associate the user's request and choices with the plan, then call `approve({ run_id: plan.run_id, digest: plan.approval_digest, stage: 'plan' })`.
 
 Continue through `prepare`, `submit`, `resume`, and `collect`. For input-dependent choices, use `specific_search({ run_id, key, query })` on the prepared run. Apply values through `prepare` with `args_main`, `args_specific`, or `cloud_options` for cloud inputs and use its updated parameters and schema. Include cloud data filtering and processing in both main and detailed parameter editing, using current online choices. Preserve complete nested JSON values and arrays.
 
@@ -38,4 +36,4 @@ For an analysis followed by a record-based plot, use `save_result` with the targ
 
 ## Completion criteria
 
-Use the actual results from `collect`, including a service result body when it is the available output. In a real `repl_execute`, obtain the Notebook-managed Session directory with `process.cwd()`, copy result files and the shareable run record there, and verify checksums. Publish through `write_artifact_file` with `source.kind: 'localPath'`, the actual copy path, and the copying REPL's real `producerRunId`. For a chained analysis, deliver each run's requested outputs and record. Report delivered artifacts, tools, adopted parameters, `remote_task_ids`, and any incomplete steps.
+Use `collect` and the actual `artifacts[].path` and `record_path` it returns. Verify and publish the files with the producer ID from the Notebook REPL that wrote the copies, as described in [Delivering artifacts to Open-Science](references/workflow.md#delivering-artifacts-to-open-science). For a chained analysis, deliver each run's requested outputs and record. Report delivered artifacts, tools, adopted parameters, `remote_task_ids`, and any incomplete steps.

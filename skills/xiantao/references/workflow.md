@@ -4,13 +4,9 @@
 
 Run Node.js through the actual `repl_execute` in AIPOCH Open-Science. The host bridge signatures below were verified with version 1.2.1. The installed Skill contains the adapter, Xiantao CLI 0.1.42 libraries, and the standalone xlsx 0.18.5 parser. `scripts/runtime.cjs` reads the text resources listed in `references/runtime-files.json` through `host.skills.read`, verifies their byte counts and SHA-256 values, and materializes them in a dedicated Notebook-managed directory.
 
-Run `doctor` to inspect paths and versions, then `status` to check Xiantao authorization. When authorization is needed, `login` returns a link. Let the user authorize their own Xiantao account, then check `status` again.
-
-Use the active Session's configured framework and model. Obtain the Notebook-managed working directory from `process.cwd()` inside `repl_execute`. Runtime configuration, input snapshots, task state, and collected files are stored under the materialized root's `.sandbox` directory. Reuse that root when resuming a run.
-
 At Session creation or resume, call the host's `list_authorized_directories({})` before the first local file operation and inspect its `directories` and `access` values. Reuse the Session's existing access to its Notebook-managed directory. For an explicit input path or an actual directory-access error, resolve the affected directory's read or write authorization through the application UI, then continue the same task.
 
-Read the installed loader through `host.skills.read`, write it into a temporary directory under the current Notebook working directory, and load it through CommonJS.
+Read the installed loader through `host.skills.read`, write it into a temporary directory under the current Notebook working directory, and load it through CommonJS. Use the generated `mcp-xiantao-runtime` Skill when available to establish the connector's documented identity and tools. The Xiantao client makes the `host.mcp` calls and keeps the workspace binding under this Notebook runtime.
 
 ```js
 var path = require('node:path');
@@ -24,14 +20,26 @@ var materialized = await runtime.materialize(host.skills, path.join(process.cwd(
 var runtimeRoot = materialized.root;
 var adapterPath = materialized.adapter_path;
 var adapter = require(adapterPath);
-var run = (action, options = {}) => adapter.runAction(action, { ...options, root: runtimeRoot });
-var result = await run('doctor');
-console.log(JSON.stringify(result));
+var clientPath = path.join(path.dirname(adapterPath), 'connector-client.cjs');
+var xiantao = require(clientPath).createClient({ host, root: runtimeRoot, adapter });
+var run = (action, options = {}) => xiantao.runAction(action, options);
+console.log(JSON.stringify({ runtime: await run('doctor'), authorization: await run('status') }));
 ```
 
-Use `run(action, options)` for subsequent actions. It supplies the materializer's returned `root` on every call. Materialization returns `root`, `adapter_path`, `manifest_sha256`, `file_count`, and `changed_files`. On reuse it checks the installed resources and the materialized files, then refreshes managed files whose previous contents still match the recorded inventory. Resolve a reported local resource modification before continuing an update. For a separate process, use `child_process` with the materialized adapter.
+Use `run(action, options)` for subsequent actions. An authorized connector opens one isolated Xiantao workspace for this Notebook, so a new Session can reuse the account while keeping its own plans, inputs, and artifacts. Open-Science mediates connector access. Follow its prompts when approval or Specialist access is required.
 
-After an installed Skill update, repeat the bootstrap above in the same Notebook directory and rebind `adapter` and `run` to the newly loaded module. Materialization refreshes managed resources and invalidates the derived catalog cache when its bundled source changes. Continue with the existing runtime root and run IDs.
+For connector `prepare`, `submit`, and `collect`, run the Notebook REPL call with `background: true` and retrieve its result using the returned REPL run ID. The client polls the same operation for up to 10 minutes. If submission is interrupted, continue with `resume` and the original Xiantao `run_id`.
+
+Use the following recovery branches.
+
+- If `status` reports a missing, expired, or rejected credential, ask the user to run the separately installed Xiantao Connector's local setup command. It opens Xiantao's own authorization page, then saves the approved credential in Open-Science. Return to this Notebook and recheck `status`. Keep authorization tokens and workspace handles inside the connector setup and client.
+- If the connector is absent, disabled, or blocked for the current Agent, report the returned reason. Ask the user to enable or set it up in Open-Science, or choose local authorization explicitly. A connector failure does not change how an existing connector run is recovered.
+- To resume an existing local run, use its original Notebook runtime and pass the original `run_id`. The client recognizes that run's local state and routes it to the original adapter, even after the connector is installed. Check its authorization with `run('status', { run_id })`.
+- For explicitly chosen local authorization, use `createClient({ host, root: runtimeRoot, adapter, mode: 'native' })`. Local `login` returns Xiantao's browser authorization link. Recheck the local `status` after the user authorizes. For a connector run, continue with the original client and Notebook runtime.
+
+After an installed Skill update, repeat the bootstrap in the same Notebook directory and use the newly loaded client. Materialization refreshes managed resources and invalidates the derived catalog cache when its bundled source changes. Continue with the existing runtime root and run IDs.
+
+The direct adapter CLI is available for local authorization workflows.
 
 ```js
 var cp = require('node:child_process');
@@ -49,7 +57,7 @@ CommonJS calls return the result object directly. The CLI returns `{ "ok": true,
 
 Prefer the exact Version ID attached to the current request. To find a file, call `await host.artifacts(options)` inside `repl_execute`. Query by `versionId`, or by `filename` with `exact: true`. Each item in the returned `artifacts` contains `filename`, `latestVersionId`, `sessionId`, and `isUserUpload`. The list covers the current Project. Match the selected upload and version to the user's request. Ask the user to choose when candidates are ambiguous.
 
-Call `await host.artifactPath(versionId)` for each selected Version. Use its read-only absolute local path in the named `input.files` slot described below. The legacy `plan.file` entry remains available for a single file. If attachment resolution fails, report and resolve the actual error before creating a plan. An explicit user-provided local path can be used after checking read authorization.
+Call `await host.artifactPath(versionId)` for each selected Version. Use its read-only absolute local path in the named `input.files` slot described below. The legacy `plan.file` entry remains available for a single file. The client stages selected files on the same device and verifies their SHA-256 before it asks the connector to create the plan. The existing approval step still governs transmission to the Xiantao service. If attachment resolution fails, report and resolve the actual error before creating a plan. An explicit user-provided local path can be used after checking read authorization.
 
 ## Starting an analysis
 
@@ -160,8 +168,8 @@ New tools use versioned run state for their inputs and dynamic parameters. The f
 | Action | options | Check after completion |
 | --- | --- | --- |
 | `doctor` | `{}` | Dependencies, versions, and configuration directories |
-| `login` | `{}` | Actual link for the user to complete authorization |
-| `status` | `{}` | Whether the current Xiantao account is authorized |
+| `login` | `{}` | Browser link for the explicitly selected local authorization mode |
+| `status` | `{}` or an existing local `{ run_id }` | Authorization status and mode for the selected workflow |
 | `catalog` | `{ "query": "analysis-keyword", "limit": 20 }` | Matching tools, purposes, input modes, integration status, and verification status |
 | `inspect` | `{ "tool": "selected-tool-id" }` | Current dynamic input, record candidates, and parameter information |
 | `cloud` | `{ "tool": "selected-tool-id", "key": "cloud-field-key", "page": 1 }` | Actual dataset candidates and pagination |
@@ -305,13 +313,13 @@ When the submission outcome is unclear, query and match remote history first. If
 
 Uploads and downloads follow the original behavior of Xiantao CLI 0.1.42. `collect` uses the download links returned by the service. Collect the actual figure and data outputs exposed by the run. Figure formats include PDF, PNG, SVG, TIFF, JPEG, and EPS. Determine analysis-data formats from the actual download descriptors and returned filenames. A result delivered as a service body can be collected as an HTML or text file. Preserve the returned labels and identities in the run record. To select downloads, pass an `items` array using one-based indices from the actual output list. After collection, check file existence, format where identified, and hashes, then deliver the source information from the redacted record.
 
-Actual result-file paths are in `artifacts[].path`. Remote task identifiers are in `remote_task_ids`. The redacted record is stored under `doctor.root` at `.sandbox/runs/<run_id>/record.json`. Internal `state.json` supports recovery. Use `record.json` for shared delivery. Continue existing runs through the adapter so their recorded input identity, parameters, and checkpoints remain associated.
+The client returns actual Notebook-readable result paths in `artifacts[].path`, the shareable run record in `record_path`, and remote task identifiers in `remote_task_ids`. The client verifies the connector's checksums before exposing these paths. Continue existing runs with their original `run_id` so their recorded input identity, parameters, and checkpoints remain associated.
 
 ### Common interruptions
 
 - A terminal missing-file rejection is recorded as `failed`. Keep that run and its actual rejection, inspect the input, and start a corrected preparation as a new run within the existing execution scope. An uncertain submission continues through its original run's recovery flow.
 
-- When `status.authorized` is false, handle the actual `reason`. `missing_token`, `expired_token`, or `rejected` requires user authorization. `authorization_pending` means an existing authorization flow is awaiting completion. For `service_error` or `check_failed`, investigate the actual service or check failure, then query status again.
+- When `status.authorized` is false, apply the [authorization and recovery branches](#environment-and-entry-points) using the returned `reason` and `authorization_mode`. For `service_error` or `check_failed`, check the service or connection and query status again. For `authorization_pending` in local mode, wait for the user to complete the existing browser authorization.
 - If `inspect` or another action returns an authorization, membership, or network error, retain the actual cause and resolve the corresponding issue. Check authorization and input schema separately.
 - If the catalog reports pending adaptation or a service-blocked entry, inspect the selected tool to obtain its current cause. Retain the identified tool and task context while resolving that cause.
 - If a cloud dataset is unavailable or several candidates match, retrieve current choices and resolve the actual dataset selection. A changed input requires a new plan. Changes to its dependent parameters before submission use `prepare` on the existing run.
@@ -319,11 +327,11 @@ Actual result-file paths are in `artifacts[].path`. Remote task identifiers are 
 - For a multi-file preparation failure, retain the same run so completed uploads can be reused. An upload with an unknown outcome requires resolution of that attempt before proceeding.
 - If saved-result candidates are empty, inspect the analysis completion and saving status. If saving is uncertain, reconcile the existing attempt and report any unresolved association.
 - If `prepare` or `submit` fails, inspect the current run state. Recover task association through `resume` once remote submission has begun. Use a new plan for input changes before confirmation.
-- If `collect` reports that the task is unfinished, continue querying the existing task. On download failure, preserve downloaded artifacts and inspect the failed items.
+- If `collect` reports that the task is unfinished, continue querying the existing task. If a download or transfer fails, retry `collect` on the same run. Files that already passed verification are available on the next attempt.
 
 ## Delivering artifacts to Open-Science
 
-Check host read authorization for the result-file and record directories. In an actual `repl_execute`, obtain the Notebook-managed Session working directory with `process.cwd()`. Use `node:fs` to copy downloaded files and `record.json` there and verify the copied hashes. Use distinct destination filenames for different analysis and plotting runs. The host uses this REPL's file operations to verify artifact provenance. Publish these copies and use the actual copying REPL's runId as `producerRunId`. Then call the host's actual `write_artifact_file` with the following argument structure.
+Check host read authorization for the result-file and record directories. In an actual `repl_execute`, obtain the Notebook-managed Session working directory with `process.cwd()`. Use `node:fs` to copy the returned `artifacts[].path` files and `record_path` there and verify the copied hashes. Use distinct destination filenames for different analysis and plotting runs. The host uses this REPL's file operations to verify artifact provenance. Publish these copies and use the actual copying REPL's runId as `producerRunId`. Then call the host's actual `write_artifact_file` with the following argument structure.
 
 ```json
 {

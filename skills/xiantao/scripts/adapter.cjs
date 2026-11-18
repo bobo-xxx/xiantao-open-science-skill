@@ -10,12 +10,13 @@ const { classifySchema, filterCatalog, preserveToolMetadata, isNavigationMenu, n
 
 const TOOL = 'violin_flat';
 const VERSION = '0.1.42';
-const SKILL_VERSION = '0.3.0';
+const SKILL_VERSION = '0.4.0';
 const PROFILE = 'aipoch-sandbox';
 const API = 'https://agent.helixlife.cn';
 const GRAPH_TYPES = new Set(['pdf', 'png', 'svg', 'tiff', 'jpeg', 'eps']);
 const LEGACY_TOOLS = new Set(['violin_flat', 'gsea_analysis', 'gsea_plot', 'gsea_customize']);
 const CLOUD_OPTION_KEYS = ['data_filter', 'data_process'];
+const CREDENTIAL_ENV = 'XIANTAO_AUTH_TOKEN';
 
 function catalogPath(root) {
   const bundled = path.join(root, 'references', 'adapted-tools.json');
@@ -186,15 +187,23 @@ async function ensureOwnedDirectory(root, relative) {
   return current;
 }
 
-function createRemote(root) {
+function createRemote(root, credentialToken) {
+  const hasCredentialProvider = credentialToken !== undefined;
   return async (action, options) => {
+    if (hasCredentialProvider && action === 'login') throw new Error('Run the local Xiantao connector setup to authorize this account.');
+    if (hasCredentialProvider && !credentialToken) {
+      if (action === 'status') return { authorized: false, reason: 'missing_token' };
+      throw new Error('The Open-Science connector has no bound Xiantao credential.');
+    }
     const cwd = path.join(root, '.sandbox', 'worker');
     await ensureOwnedDirectory(root, '.sandbox/worker');
     await ensureOwnedDirectory(root, '.sandbox/tmp');
-    await ensureOwnedDirectory(root, '.sandbox/xiantao-home/.config/helixlife');
+    if (!hasCredentialProvider) await ensureOwnedDirectory(root, '.sandbox/xiantao-home/.config/helixlife');
+    const env = childEnvironment(root);
+    if (hasCredentialProvider) env[CREDENTIAL_ENV] = credentialToken;
     return new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, [__filename, '--worker'], {
-        cwd, env: childEnvironment(root), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+      const child = spawn(process.execPath, [__filename, hasCredentialProvider ? '--credential-worker' : '--worker'], {
+        cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
       });
       let output = '';
       let errors = '';
@@ -209,12 +218,20 @@ function createRemote(root) {
           if (!result.ok) throw new Error(result.message || 'Remote action failed.');
           resolve(result.data);
         } catch (error) {
-          reject(new Error(cleanMessage(output ? error.message : errors || `Worker exited ${code}.`)));
+          reject(new Error(cleanMessage(omitCredential(output ? error.message : errors || `Worker exited ${code}.`, credentialToken))));
         }
       });
       child.stdin.end(JSON.stringify({ root, action, options }));
     });
   };
+}
+
+function omitCredential(value, token) {
+  return token && typeof value === 'string' ? value.replaceAll(token, '[credential redacted]') : value;
+}
+
+function createCredentialRemote(root, token) {
+  return createRemote(path.resolve(root), typeof token === 'string' ? token.trim() : '');
 }
 
 async function writeJson(file, value) {
@@ -1245,7 +1262,12 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
   };
 }
 
-async function remoteWorker({ root, action, options }) {
+async function remoteWorker({ root, action, options }, credentialToken) {
+  if (credentialToken !== undefined && action === 'login') throw new Error('Run the local Xiantao connector setup to authorize this account.');
+  if (credentialToken === '') {
+    if (action === 'status') return { authorized: false, reason: 'missing_token' };
+    throw new Error('The Open-Science connector has no bound Xiantao credential.');
+  }
   const packageRoot = xiantaoPackageRoot(root);
   const manifest = await readJson(path.join(packageRoot, 'package.json'));
   if (manifest.version !== VERSION) throw new Error('The adapter requires xiantao 0.1.42.');
@@ -1256,8 +1278,7 @@ async function remoteWorker({ root, action, options }) {
     return { authorized: false, authorization_pending: true, link_url: result.linkUrl };
   }
   if (action === 'status') {
-    const storage = await lib('storage');
-    const token = await storage.loadToken(PROFILE);
+    const token = credentialToken ?? await (await lib('storage')).loadToken(PROFILE);
     if (!token) return { authorized: false, reason: 'missing_token' };
     const config = await lib('config');
     const http = await lib('http');
@@ -1270,7 +1291,7 @@ async function remoteWorker({ root, action, options }) {
       return classifyAuthorization(payload, statusCode);
     } catch (error) { return { authorized: false, reason: 'check_failed', message: cleanMessage(error.message) }; }
   }
-  const auth = await authLib.getAuthContext(PROFILE);
+  const auth = await authLib.getAuthContext(PROFILE, credentialToken);
   const xiantao = await lib('xiantao');
   const plots = await lib('xiantao-plot');
   const getSchema = async () => {
@@ -1431,18 +1452,24 @@ async function runAction(action, options = {}) {
   return createAdapter({ root }).runAction(action, parameters);
 }
 
-module.exports = { runAction, createAdapter, resolveRoot, childEnvironment, cleanMessage, digest, inferHistory, validGraph, classifyAuthorization, snapshotInput, prepareWithCheckpoint, prepareInputsWithCheckpoint, refreshPreparedParameters };
+module.exports = { runAction, createAdapter, createCredentialRemote, resolveRoot, childEnvironment, cleanMessage, digest, inferHistory, validGraph, classifyAuthorization, snapshotInput, prepareWithCheckpoint, prepareInputsWithCheckpoint, refreshPreparedParameters };
 
 if (require.main === module) {
+  const credentialWorker = process.argv[2] === '--credential-worker';
+  const credentialToken = credentialWorker ? process.env[CREDENTIAL_ENV]?.trim() || '' : undefined;
+  if (credentialWorker) delete process.env[CREDENTIAL_ENV];
   (async () => {
-    if (process.argv[2] === '--worker') {
+    if (process.argv[2] === '--worker' || credentialWorker) {
       let input = ''; for await (const chunk of process.stdin) input += chunk;
-      return remoteWorker(JSON.parse(input));
+      return remoteWorker(JSON.parse(input), credentialToken);
     }
     const action = process.argv[2];
     const index = process.argv.indexOf('--json');
     const options = index >= 0 && process.argv[index + 1] ? JSON.parse(process.argv[index + 1]) : {};
     return runAction(action, options);
-  })().then(data => console.log(JSON.stringify({ ok: true, data }, null, 2)))
-    .catch(error => { console.log(JSON.stringify({ ok: false, message: cleanMessage(error.message) }, null, 2)); process.exitCode = 1; });
+  })().then(data => console.log(JSON.stringify({ ok: true, data }, (_, value) => omitCredential(value, credentialToken), 2)))
+    .catch(error => {
+      console.log(JSON.stringify({ ok: false, message: cleanMessage(omitCredential(error.message, credentialToken)) }, null, 2));
+      process.exitCode = 1;
+    });
 }
