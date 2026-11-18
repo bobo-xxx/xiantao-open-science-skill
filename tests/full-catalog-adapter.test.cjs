@@ -154,7 +154,7 @@ function navigationEntry(id = 'category_test') {
     integration_status: 'service-blocked', schema_inspection: { status: 'failed', error: 'Old category parameter query failure' } };
 }
 
-async function workerFixture(setup, menus) {
+async function workerFixture(setup, menus, configuration = {}) {
   const packageDirectory = path.join(setup.root, 'vendor', 'xiantao');
   const libraryDirectory = path.join(packageDirectory, 'dist', 'lib');
   await fs.mkdir(libraryDirectory, { recursive: true });
@@ -162,8 +162,18 @@ async function workerFixture(setup, menus) {
   const libraries = {
     auth: "export async function getAuthContext() { return { agent: 'fixture', token: 'fixture-only' }; }",
     storage: "export async function resolveXiantaoToolProductUuid() { return 'fixture-product'; }",
-    'tool-inputs': 'export function findDefaultXiantaoCloudInput() { return null; }',
-    'xiantao-plot': 'export function buildSubmitArgsData() { return {}; }',
+    'tool-inputs': `export function findDefaultXiantaoCloudInput(fields) {
+      const field = fields?.find(item => item.type === 'XTCloud' && item.default_value?.data_id);
+      return field ? { key: field.key, label: field.label || '', record: structuredClone(field.default_value) } : null;
+    }`,
+    'xiantao-plot': `export function buildSubmitArgsData(duid, input) {
+      return { duid, info: input?.kind === 'cloud' ? { [input.cloud.key]: structuredClone(input.cloud.record) } : {} };
+    }`,
+    plot: 'export async function uploadFile() { throw new Error("Unexpected cloud upload"); }',
+    'xiantao-cloud': `export async function fetchXiantaoCloudData() {
+      const records = ${JSON.stringify(configuration.records || [])};
+      return { records, currentPage: 1, lastPage: 1, total: records.length };
+    }`,
     xiantao: `import fs from 'node:fs/promises';
       const menus = ${JSON.stringify(menus)};
       export async function fetchToolMenus() { return menus; }
@@ -173,8 +183,16 @@ async function workerFixture(setup, menus) {
         return flatten(menus).find(menu => menu.code === code);
       }
       export async function fetchAllPlotArgs() {
+        const schema = ${JSON.stringify(configuration.schema || null)};
+        if (schema) return structuredClone(schema);
         await fs.writeFile(${JSON.stringify(path.join(setup.root, 'parameter-endpoint-called'))}, 'unexpected');
         throw new Error('Parameter endpoint sentinel');
+      }
+      export async function updatePlotArgs(auth, input) {
+        await fs.writeFile(${JSON.stringify(path.join(setup.root, 'parameter-update-request.json'))}, JSON.stringify(input));
+        const schema = ${JSON.stringify(configuration.schema || null)};
+        return { ...structuredClone(schema), args_data: (schema.args_data || []).map(field => field.type === 'XTCloud'
+          ? { ...field, default_value: structuredClone(input.argsData.info[field.key]) } : field) };
       }`,
   };
   for (const [name, source] of Object.entries(libraries)) await fs.writeFile(path.join(libraryDirectory, `${name}.js`), source);
@@ -756,4 +774,439 @@ test('a v3 online parameter response cannot switch the prepared tool or its sele
     assert.deepEqual(after.prepared, before.prepared);
     assert.equal(setup.calls.some(item => item.action === 'submit'), false);
   }
+});
+
+function cloudSelection() {
+  return { key: 'surv', label: 'Survival cohort', record: {
+    data_id: 'cohort-one', label: 'Cohort one', type: 'cloud', sample_number: 99,
+    data_filter: { value: 'all samples', options: ['all samples', 'primary tumors'] },
+    data_process: { value: 'raw', options: ['raw', 'log2(value+1)'] },
+  } };
+}
+
+test('cloud_options selects current record options and exposes the adopted plan values', async t => {
+  const selected = cloudSelection();
+  const setup = await fixture(t, { select_cloud: async () => structuredClone(selected) });
+  const plan = await setup.adapter.runAction('plan', { tool: cloudTool,
+    input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' },
+    cloud_options: { data_filter: 'primary tumors', data_process: 'log2(value+1)' } });
+  assert.deepEqual(plan.planned_parameters.cloud_options, {
+    data_filter: 'primary tumors', data_process: 'log2(value+1)',
+  });
+  assert.equal(plan.input.cloud.record.data_filter.value, 'primary tumors');
+  assert.equal(plan.input.cloud.record.data_process.value, 'log2(value+1)');
+  assert.deepEqual(plan.input.cloud.record.data_filter.options, ['all samples', 'primary tumors']);
+  assert.equal(plan.input.cloud.record.sample_number, 99);
+  const field = plan.parameter_schema.args_data.find(item => item.key === 'surv' && item.type === 'XTCloud');
+  assert.deepEqual(field.default_value.data_filter, { value: 'primary tumors', options: ['all samples', 'primary tumors'] });
+  assert.deepEqual(field.default_value.data_process, { value: 'log2(value+1)', options: ['raw', 'log2(value+1)'] });
+  assert.equal(selected.record.data_filter.value, 'all samples');
+  assert.equal(selected.record.data_process.value, 'raw');
+  assert.equal(setup.calls.some(call => ['prepare', 'submit'].includes(call.action)), false);
+});
+
+test('cloud_options inherits omitted choices and accepts each advertised raw string', async t => {
+  const setup = await fixture(t, { select_cloud: async () => cloudSelection() });
+  const cases = [
+    { requested: undefined, expected: { data_filter: 'all samples', data_process: 'raw' } },
+    { requested: { data_filter: 'primary tumors' }, expected: { data_filter: 'primary tumors', data_process: 'raw' } },
+    { requested: { data_process: 'log2(value+1)' }, expected: { data_filter: 'all samples', data_process: 'log2(value+1)' } },
+    { requested: {}, expected: { data_filter: 'all samples', data_process: 'raw' } },
+  ];
+  for (const item of cases) {
+    const plan = await setup.adapter.runAction('plan', { tool: cloudTool,
+      input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' },
+      ...(item.requested === undefined ? {} : { cloud_options: item.requested }) });
+    assert.deepEqual(plan.planned_parameters.cloud_options, item.expected);
+  }
+});
+
+test('cloud_options rejects unsupported fields and choices without preparing or submitting', async t => {
+  const setup = await fixture(t, { select_cloud: async () => cloudSelection() });
+  const invalid = [
+    null, [], 'primary tumors', { data_id: 'cohort-two' }, { data_filter: { value: 'primary tumors' } },
+    { data_filter: false }, { data_filter: 'unavailable filter' }, { data_process: '' },
+  ];
+  for (const cloud_options of invalid) {
+    await assert.rejects(setup.adapter.runAction('plan', { tool: cloudTool,
+      input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' }, cloud_options }),
+    /cloud|option|choice|string|supported|available|field|select|parameter|object/i);
+  }
+  await assert.rejects(setup.adapter.runAction('plan', { tool: textTool, input: { kind: 'none' },
+    cloud_options: { data_filter: 'primary tumors' } }), /cloud|input|option/i);
+  const withoutProcessing = await fixture(t, { select_cloud: async () => {
+    const selected = cloudSelection();
+    delete selected.record.data_process;
+    return selected;
+  } });
+  await assert.rejects(withoutProcessing.adapter.runAction('plan', { tool: cloudTool,
+    input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' }, cloud_options: { data_process: 'raw' } }),
+  /cloud|option|choice|available|field|supported/i);
+  assert.equal(setup.calls.some(call => ['prepare', 'submit'].includes(call.action)), false);
+});
+
+test('cloud_options on the first prepare saves the baseline before applying an edit on the same run', async t => {
+  let runId;
+  let baseline;
+  const setup = await fixture(t, {
+    select_cloud: async () => cloudSelection(),
+    update_parameters: async options => {
+      baseline = JSON.parse(await fs.readFile(path.join(setup.root, '.sandbox', 'runs', runId, 'state.json')));
+      return structuredClone(options.prepared);
+    },
+  });
+  const plan = await approvedPlan(setup, { tool: cloudTool,
+    input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' } });
+  runId = plan.run_id;
+  const prepared = await setup.adapter.runAction('prepare', { run_id: runId,
+    cloud_options: { data_filter: 'primary tumors' } });
+  assert.ok(baseline, 'The baseline must be saved before the cloud option update');
+  assert.equal(baseline.state, 'prepared');
+  assert.equal(baseline.prepared.input.cloud.record.data_filter.value, 'all samples');
+  assert.equal(prepared.run_id, plan.run_id);
+  assert.deepEqual(prepared.planned_parameters.cloud_options, { data_filter: 'all samples', data_process: 'raw' });
+  assert.deepEqual(prepared.final_parameters.cloud_options, { data_filter: 'primary tumors', data_process: 'raw' });
+  assert.equal(prepared.requires_confirmation, true);
+  assert.equal(setup.calls.filter(call => call.action === 'prepare').length, 1);
+  assert.equal(setup.calls.filter(call => call.action === 'update_parameters').length, 1);
+});
+
+test('cloud_options prepared edits revoke approval before updating and submit the actual adopted values', async t => {
+  let runId;
+  let previousDigest;
+  let persistedApproval;
+  const setup = await fixture(t, {
+    select_cloud: async () => cloudSelection(),
+    update_parameters: async options => {
+      const saved = JSON.parse(await fs.readFile(path.join(setup.root, '.sandbox', 'runs', runId, 'state.json')));
+      persistedApproval = saved.submit_approved_digest;
+      assert.equal(saved.prepared.input.cloud.record.data_filter.value, 'all samples');
+      assert.equal(options.prepared.input.cloud.record.data_filter.value, 'primary tumors');
+      assert.equal(options.prepared.input.cloud.record.data_process.value, 'log2(value+1)');
+      return structuredClone(options.prepared);
+    },
+  });
+  const prepared = await preparePlan(setup, { tool: cloudTool,
+    input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' } });
+  runId = prepared.run_id;
+  previousDigest = prepared.submit_digest;
+  const edited = await setup.adapter.runAction('prepare', { run_id: runId,
+    cloud_options: { data_filter: 'primary tumors', data_process: 'log2(value+1)' } });
+  assert.notEqual(persistedApproval, previousDigest);
+  assert.notEqual(edited.submit_digest, previousDigest);
+  assert.equal(edited.requires_confirmation, true);
+  const field = edited.parameter_schema.args_data.find(item => item.key === 'surv');
+  assert.equal(field.default_value.data_filter.value, 'primary tumors');
+  assert.equal(field.default_value.data_process.value, 'log2(value+1)');
+  await assert.rejects(setup.adapter.runAction('submit', { run_id: runId }), /approv|prepared|parameter|confirm/i);
+  await setup.adapter.runAction('approve', { run_id: runId, stage: 'submit', digest: edited.submit_digest });
+  await setup.adapter.runAction('submit', { run_id: runId });
+  const submission = setup.calls.find(call => call.action === 'submit');
+  assert.equal(submission.options.prepared.input.cloud.record.data_filter.value, 'primary tumors');
+  assert.equal(submission.options.prepared.input.cloud.record.data_process.value, 'log2(value+1)');
+  const record = JSON.parse(await fs.readFile(path.join(setup.root, '.sandbox', 'runs', runId, 'record.json')));
+  assert.deepEqual(record.final_parameters.cloud_options, edited.final_parameters.cloud_options);
+  await assert.rejects(setup.adapter.runAction('prepare', { run_id: runId,
+    cloud_options: { data_filter: 'all samples' } }), /before|submit|state|edit|parameter/i);
+  assert.equal(setup.calls.filter(call => call.action === 'prepare').length, 1);
+  assert.equal(setup.calls.filter(call => call.action === 'update_parameters').length, 1);
+});
+
+test('cloud_options update failure retains the baseline and pending request for an explicit same-run retry', async t => {
+  let attempts = 0;
+  const setup = await fixture(t, {
+    select_cloud: async () => cloudSelection(),
+    update_parameters: async options => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('Temporary parameter update unavailable');
+      return structuredClone(options.prepared);
+    },
+  });
+  const prepared = await preparePlan(setup, { tool: cloudTool,
+    input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' } });
+  const request = { run_id: prepared.run_id, cloud_options: { data_filter: 'primary tumors' } };
+  await assert.rejects(setup.adapter.runAction('prepare', request), /temporar|update|unavailable/i);
+  const retained = await setup.adapter.runAction('prepare', { run_id: prepared.run_id });
+  assert.equal(retained.run_id, prepared.run_id);
+  assert.equal(retained.final_parameters.cloud_options.data_filter, 'all samples');
+  assert.equal(retained.pending_cloud_options.data_filter, 'primary tumors');
+  assert.equal(retained.requires_confirmation, true);
+  assert.equal(attempts, 1);
+  await assert.rejects(setup.adapter.runAction('submit', { run_id: prepared.run_id }), /approv|prepared|parameter|confirm/i);
+  const retried = await setup.adapter.runAction('prepare', request);
+  assert.equal(retried.run_id, prepared.run_id);
+  assert.equal(retried.final_parameters.cloud_options.data_filter, 'primary tumors');
+  assert.equal(retried.final_parameters.cloud_options.data_process, 'raw');
+  assert.equal(Boolean(retried.pending_cloud_options), false);
+  assert.equal(retried.requires_confirmation, true);
+  assert.equal(attempts, 2);
+  assert.equal(setup.calls.filter(call => call.action === 'prepare').length, 1);
+});
+
+for (const partial of [false, true]) {
+  test(`cloud_options ${partial ? 'partial' : 'unadopted'} service values stay visible and require explicit approval`, async t => {
+    const setup = await fixture(t, {
+      select_cloud: async () => cloudSelection(),
+      update_parameters: async options => {
+        const actual = structuredClone(options.prepared);
+        actual.input.cloud.record.data_filter.value = 'all samples';
+        if (!partial) actual.input.cloud.record.data_process.value = 'raw';
+        return actual;
+      },
+    });
+    const prepared = await preparePlan(setup, { tool: cloudTool,
+      input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' } });
+    const edited = await setup.adapter.runAction('prepare', { run_id: prepared.run_id,
+      cloud_options: { data_filter: 'primary tumors', data_process: 'log2(value+1)' } });
+    assert.deepEqual(edited.final_parameters.cloud_options, {
+      data_filter: 'all samples', data_process: partial ? 'log2(value+1)' : 'raw',
+    });
+    const field = edited.parameter_schema.args_data.find(item => item.key === 'surv');
+    assert.equal(field.default_value.data_filter.value, 'all samples');
+    assert.equal(field.default_value.data_process.value, partial ? 'log2(value+1)' : 'raw');
+    assert.equal(edited.pending_cloud_options.data_filter, 'primary tumors');
+    assert.equal(edited.requires_confirmation, true);
+    assert.match(edited.message, /cloud_options|requested|actual|adopt/i);
+    assert.ok(edited.message.includes('primary tumors'));
+    assert.ok(edited.message.includes('all samples'));
+    await assert.rejects(setup.adapter.runAction('submit', { run_id: prepared.run_id }), /approv|prepared|parameter|confirm/i);
+    const accepted = await setup.adapter.runAction('approve', { run_id: prepared.run_id,
+      stage: 'submit', digest: edited.submit_digest });
+    assert.equal(accepted.requires_confirmation, false);
+    assert.equal(Boolean(accepted.pending_cloud_options), false);
+    await setup.adapter.runAction('submit', { run_id: prepared.run_id });
+    const sent = setup.calls.find(call => call.action === 'submit').options.prepared.input.cloud.record;
+    assert.equal(sent.data_filter.value, 'all samples');
+    assert.equal(sent.data_process.value, partial ? 'log2(value+1)' : 'raw');
+  });
+}
+
+test('cloud_options metadata refresh preserves approval when the actual selections are unchanged', async t => {
+  const setup = await fixture(t, {
+    select_cloud: async () => cloudSelection(),
+    update_parameters: async options => {
+      const refreshed = structuredClone(options.prepared);
+      refreshed.input.cloud.record.data_filter.options.push('newly available filter');
+      return refreshed;
+    },
+  });
+  const prepared = await preparePlan(setup, { tool: cloudTool,
+    input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' } });
+  const refreshed = await setup.adapter.runAction('prepare', { run_id: prepared.run_id,
+    cloud_options: { data_filter: 'all samples' } });
+  assert.equal(refreshed.requires_confirmation, false);
+  assert.deepEqual(refreshed.final_parameters.cloud_options, { data_filter: 'all samples', data_process: 'raw' });
+  const saved = JSON.parse(await fs.readFile(path.join(setup.root, '.sandbox', 'runs', prepared.run_id, 'state.json')));
+  assert.ok(saved.prepared.input.cloud.record.data_filter.options.includes('newly available filter'));
+  assert.equal((await setup.adapter.runAction('submit', { run_id: prepared.run_id })).state, 'result_ready');
+});
+
+test('cloud_options projections preserve an older v3 run and its approved recovery state', async t => {
+  const setup = await fixture(t, { select_cloud: async () => cloudSelection() });
+  const prepared = await preparePlan(setup, { tool: cloudTool,
+    input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' } });
+  const stateFile = path.join(setup.root, '.sandbox', 'runs', prepared.run_id, 'state.json');
+  const older = JSON.parse(await fs.readFile(stateFile));
+  delete older.planned_parameters.cloud_options;
+  delete older.parameter_schema.args_data;
+  delete older.pending_cloud_options;
+  const bytes = `${JSON.stringify(older, null, 2)}\n`;
+  await fs.writeFile(stateFile, bytes);
+  const calls = [];
+  const restored = adapterModule.createAdapter({ root: setup.root, now: () => timestamp,
+    remote: async (action, options) => {
+      calls.push({ action, options });
+      if (action === 'history') return [];
+      if (action === 'submit') return { asyncSubmission: false, downloads: [] };
+      throw new Error(`Unexpected recovered-run action ${action}`);
+    } });
+  const recovered = await restored.runAction('prepare', { run_id: prepared.run_id });
+  assert.deepEqual(recovered.planned_parameters.cloud_options, { data_filter: 'all samples', data_process: 'raw' });
+  assert.deepEqual(recovered.final_parameters.cloud_options, { data_filter: 'all samples', data_process: 'raw' });
+  assert.ok(recovered.parameter_schema.args_data.some(field => field.key === 'surv'));
+  assert.equal(recovered.submit_digest, prepared.submit_digest);
+  assert.equal(recovered.requires_confirmation, false);
+  assert.deepEqual(calls, []);
+  assert.equal(await fs.readFile(stateFile, 'utf8'), bytes);
+  assert.equal((await restored.runAction('submit', { run_id: prepared.run_id })).state, 'result_ready');
+  assert.equal((await restored.runAction('resume', { run_id: prepared.run_id })).state, 'result_ready');
+  assert.equal(calls.filter(call => call.action === 'submit').length, 1);
+});
+
+test('cloud_options native preparation accepts non-default selections from current candidates', async t => {
+  const setup = await fixture(t);
+  const selected = cloudSelection();
+  const schema = metadata(cloudTool);
+  schema.args_data[0].default_value = structuredClone(selected.record);
+  const worker = await workerFixture(setup, [{ code: cloudTool, title: 'Cloud analysis', uuid: schema.uuid, route: schema.route }],
+    { schema, records: [selected.record] });
+  const input = { kind: 'cloud', cloud: structuredClone(selected) };
+  input.cloud.record.data_filter.value = 'primary tumors';
+  input.cloud.record.data_process.value = 'log2(value+1)';
+  const result = worker('prepare', { tool: cloudTool, run_id: crypto.randomUUID(), state_version: 3, input,
+    requested: { args_main: {}, args_specific: {} } });
+  assert.equal(result.ok, true, result.message);
+  assert.equal(result.data.input.cloud.record.data_filter.value, 'primary tumors');
+  assert.equal(result.data.input.cloud.record.data_process.value, 'log2(value+1)');
+  const sent = JSON.parse(await fs.readFile(path.join(setup.root, 'parameter-update-request.json')));
+  assert.equal(sent.argsData.info.surv.data_filter.value, 'primary tumors');
+  assert.equal(sent.argsData.info.surv.data_process.value, 'log2(value+1)');
+  const edited = structuredClone(result.data);
+  edited.input.cloud.record.data_filter.value = 'all samples';
+  const update = worker('update_parameters', { prepared: edited, cloud_options: { data_filter: 'all samples' },
+    args_main: {}, args_specific: {} });
+  assert.equal(update.ok, true, update.message);
+  assert.equal(update.data.input.cloud.record.data_filter.value, 'all samples');
+  assert.equal(update.data.input.cloud.record.data_process.value, 'log2(value+1)');
+});
+
+test('cloud_options native updates reject choices removed from the current candidates', async t => {
+  const setup = await fixture(t);
+  const selected = cloudSelection();
+  const schema = metadata(cloudTool);
+  schema.args_data[0].default_value = structuredClone(selected.record);
+  const current = structuredClone(selected.record);
+  current.data_filter.options = ['all samples'];
+  const worker = await workerFixture(setup, [{ code: cloudTool, title: 'Cloud analysis', uuid: schema.uuid, route: schema.route }],
+    { schema, records: [current] });
+  const prepared = preparedRun({ tool: cloudTool, input: { kind: 'cloud', cloud: selected },
+    requested: { args_main: {}, args_specific: {} } });
+  prepared.input.cloud.record.data_filter.value = 'primary tumors';
+  const result = worker('update_parameters', { prepared, cloud_options: { data_filter: 'primary tumors' },
+    args_main: {}, args_specific: {} });
+  assert.equal(result.ok, false);
+  assert.match(result.message, /cloud|option|available|choice|current|select/i);
+  await assert.rejects(fs.stat(path.join(setup.root, 'parameter-update-request.json')), /ENOENT/);
+});
+
+test('a first-prepare cloud_options request is pending before preparation and cannot approve a failed update', async t => {
+  let preparationState;
+  let updates = 0;
+  const setup = await fixture(t, {
+    select_cloud: async () => cloudSelection(),
+    prepare: async options => {
+      preparationState = JSON.parse(await fs.readFile(path.join(setup.root, '.sandbox', 'runs', options.run_id, 'state.json')));
+      assert.deepEqual(preparationState.pending_parameter_update.request.cloud_options, { data_filter: 'primary tumors' });
+      assert.equal(Boolean(preparationState.submit_approved_digest), false);
+      return preparedRun(options);
+    },
+    update_parameters: async options => {
+      updates += 1;
+      if (updates === 1) throw new Error('Temporary first parameter update unavailable');
+      return structuredClone(options.prepared);
+    },
+  });
+  const plan = await approvedPlan(setup, { tool: cloudTool,
+    input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' } });
+  const request = { run_id: plan.run_id, cloud_options: { data_filter: 'primary tumors' } };
+  await assert.rejects(setup.adapter.runAction('prepare', request), /temporar|update|unavailable/i);
+  assert.equal(preparationState.state, 'preparing');
+  const retained = await setup.adapter.runAction('prepare', { run_id: plan.run_id });
+  assert.equal(retained.requires_confirmation, true);
+  assert.equal(retained.final_parameters.cloud_options.data_filter, 'all samples');
+  const saved = JSON.parse(await fs.readFile(path.join(setup.root, '.sandbox', 'runs', plan.run_id, 'state.json')));
+  assert.deepEqual(saved.pending_parameter_update.request.cloud_options, request.cloud_options);
+  await assert.rejects(setup.adapter.runAction('approve', { run_id: plan.run_id, stage: 'submit',
+    digest: retained.submit_digest }), /pending|apply|update|retry|complete|finish/i);
+  await assert.rejects(setup.adapter.runAction('submit', { run_id: plan.run_id }), /pending|approv|prepared|parameter|confirm/i);
+  assert.equal(updates, 1);
+  const recovered = await setup.adapter.runAction('prepare', request);
+  assert.equal(recovered.run_id, plan.run_id);
+  assert.equal(recovered.final_parameters.cloud_options.data_filter, 'primary tumors');
+  const completed = JSON.parse(await fs.readFile(path.join(setup.root, '.sandbox', 'runs', plan.run_id, 'state.json')));
+  assert.equal(Boolean(completed.pending_parameter_update), false);
+  await setup.adapter.runAction('approve', { run_id: recovered.run_id, stage: 'submit', digest: recovered.submit_digest });
+  assert.equal((await setup.adapter.runAction('submit', { run_id: recovered.run_id })).state, 'result_ready');
+  assert.equal(setup.calls.filter(call => call.action === 'prepare').length, 1);
+  assert.equal(updates, 2);
+});
+
+test('a first-prepare cloud_options retry retains the same pending main and specific parameter edits', async t => {
+  const main = { display: { title: 'Adjusted cohort plot', width: 7 } };
+  const specific = { genes: 'CXCL9[ENSG00000138755.6]', covariates: [{ variable: 'Age', attrs: [0, false] }] };
+  let updates = 0;
+  const setup = await fixture(t, {
+    select_cloud: async () => cloudSelection(),
+    prepare: async options => {
+      const saved = JSON.parse(await fs.readFile(path.join(setup.root, '.sandbox', 'runs', options.run_id, 'state.json')));
+      assert.deepEqual(saved.pending_parameter_update.request, {
+        cloud_options: { data_filter: 'primary tumors' }, args_main: main, args_specific: specific,
+      });
+      assert.equal(Boolean(saved.submit_approved_digest), false);
+      return preparedRun(options);
+    },
+    update_parameters: async options => {
+      updates += 1;
+      assert.deepEqual(options.args_main, main);
+      assert.deepEqual(options.args_specific, specific);
+      if (updates === 1) throw new Error('Temporary combined parameter update unavailable');
+      const result = structuredClone(options.prepared);
+      result.argsMain.display.title.value = 'Adjusted cohort plot';
+      result.argsMain.display.width.value = 7;
+      result.argsSpecific = { ...result.argsSpecific, ...structuredClone(specific) };
+      return result;
+    },
+  });
+  const plan = await approvedPlan(setup, { tool: cloudTool,
+    input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' } });
+  await assert.rejects(setup.adapter.runAction('prepare', { run_id: plan.run_id,
+    cloud_options: { data_filter: 'primary tumors' }, args_main: main, args_specific: specific }),
+  /temporar|update|unavailable/i);
+  const retained = await setup.adapter.runAction('prepare', { run_id: plan.run_id });
+  assert.equal(retained.final_parameters.args_main.display.title.value, 'Original title');
+  assert.equal(retained.final_parameters.args_specific.genes, '');
+  assert.equal(updates, 1);
+  const retried = await setup.adapter.runAction('prepare', { run_id: plan.run_id,
+    cloud_options: { data_filter: 'primary tumors' } });
+  assert.equal(retried.final_parameters.cloud_options.data_filter, 'primary tumors');
+  assert.equal(retried.final_parameters.args_main.display.title.value, 'Adjusted cohort plot');
+  assert.equal(retried.final_parameters.args_main.display.width.value, 7);
+  assert.deepEqual(retried.final_parameters.args_specific, specific);
+  assert.equal(retried.requires_confirmation, true);
+  const saved = JSON.parse(await fs.readFile(path.join(setup.root, '.sandbox', 'runs', plan.run_id, 'state.json')));
+  assert.equal(Boolean(saved.pending_parameter_update), false);
+  assert.equal(setup.calls.filter(call => call.action === 'prepare').length, 1);
+  assert.equal(updates, 2);
+});
+
+test('cloud_options prepared edits accept a newly available live option beyond cached choices', async t => {
+  const newValue = 'recurrent tumors';
+  const latestRecord = cloudSelection().record;
+  latestRecord.data_filter.options.push(newValue);
+  const setup = await fixture(t, {
+    select_cloud: async () => cloudSelection(),
+    update_parameters: async options => {
+      assert.equal(options.prepared.input.cloud.record.data_filter.options.includes(newValue), false);
+      assert.equal(options.prepared.input.cloud.record.data_filter.value, newValue);
+      const actual = structuredClone(options.prepared);
+      actual.input.cloud.record = { ...structuredClone(latestRecord),
+        data_filter: { ...structuredClone(latestRecord.data_filter), value: newValue } };
+      return actual;
+    },
+  });
+  const prepared = await preparePlan(setup, { tool: cloudTool,
+    input: { kind: 'cloud', key: 'surv', data_id: 'cohort-one' } });
+  const stateFile = path.join(setup.root, '.sandbox', 'runs', prepared.run_id, 'state.json');
+  const cached = JSON.parse(await fs.readFile(stateFile)).prepared;
+  assert.equal(cached.input.cloud.record.data_filter.options.includes(newValue), false);
+  const edited = await setup.adapter.runAction('prepare', { run_id: prepared.run_id,
+    cloud_options: { data_filter: newValue } });
+  assert.equal(edited.final_parameters.cloud_options.data_filter, newValue);
+  const field = edited.parameter_schema.args_data.find(item => item.key === 'surv');
+  assert.equal(field.default_value.data_filter.value, newValue);
+  assert.ok(field.default_value.data_filter.options.includes(newValue));
+  assert.equal(edited.requires_confirmation, true);
+
+  const schema = metadata(cloudTool);
+  schema.args_data[0].default_value = structuredClone(latestRecord);
+  const worker = await workerFixture(setup, [{ code: cloudTool, title: 'Cloud analysis', uuid: schema.uuid, route: schema.route }],
+    { schema, records: [latestRecord] });
+  cached.input.cloud.record.data_filter.value = newValue;
+  const native = worker('update_parameters', { prepared: cached,
+    cloud_options: { data_filter: newValue }, args_main: {}, args_specific: {} });
+  assert.equal(native.ok, true, native.message);
+  assert.equal(native.data.input.cloud.record.data_filter.value, newValue);
+  assert.ok(native.data.input.cloud.record.data_filter.options.includes(newValue));
+  const sent = JSON.parse(await fs.readFile(path.join(setup.root, 'parameter-update-request.json')));
+  assert.equal(sent.argsData.info.surv.data_filter.value, newValue);
 });

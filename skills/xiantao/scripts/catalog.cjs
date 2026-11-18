@@ -55,7 +55,7 @@ function normalizeCatalog(catalog) {
 function preserveToolMetadata(existing, menu) {
   const previous = structuredClone(existing || {});
   const current = { ...previous, id: menu.id, uuid: menu.uuid, route: menu.route };
-  const identityChanged = ['uuid', 'route'].some(key => previous[key] && menu[key] && previous[key] !== menu[key]);
+  const identityChanged = ['id', 'uuid', 'route'].some(key => previous[key] && menu[key] && previous[key] !== menu[key]);
   if (!identityChanged) return current;
   const input = { ...previous.input, sources: [], fields: [] };
   delete input.mode;
@@ -65,15 +65,18 @@ function preserveToolMetadata(existing, menu) {
     verification: 'not-validated',
     verified_input_sources: [],
     observed_output_formats: [],
+    verification_evidence: [],
     input,
     schema_summary: {},
     schema_inspection: { status: 'pending' },
     previous_verification: {
+      id: previous.id || null,
       uuid: previous.uuid || null,
       route: previous.route || null,
       verification: previous.verification || 'not-validated',
       verified_input_sources: previous.verified_input_sources || [],
       observed_output_formats: previous.observed_output_formats || [],
+      ...(previous.verification_evidence ? { verification_evidence: previous.verification_evidence } : {}),
       schema_inspection: previous.schema_inspection || {},
       ...(previous.previous_verification ? { previous: previous.previous_verification } : {}),
     },

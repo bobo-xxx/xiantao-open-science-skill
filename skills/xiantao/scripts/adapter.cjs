@@ -10,11 +10,12 @@ const { classifySchema, filterCatalog, preserveToolMetadata, isNavigationMenu, n
 
 const TOOL = 'violin_flat';
 const VERSION = '0.1.42';
-const SKILL_VERSION = '0.2.0';
+const SKILL_VERSION = '0.3.0';
 const PROFILE = 'aipoch-sandbox';
 const API = 'https://agent.helixlife.cn';
 const GRAPH_TYPES = new Set(['pdf', 'png', 'svg', 'tiff', 'jpeg', 'eps']);
 const LEGACY_TOOLS = new Set(['violin_flat', 'gsea_analysis', 'gsea_plot', 'gsea_customize']);
+const CLOUD_OPTION_KEYS = ['data_filter', 'data_process'];
 
 function catalogPath(root) {
   const bundled = path.join(root, 'references', 'adapted-tools.json');
@@ -287,6 +288,45 @@ function inputValues(input) {
     data_filter: input.cloud.record.data_filter?.value ?? null, data_process: input.cloud.record.data_process?.value ?? null };
 }
 
+function cloudOptionValues(input) {
+  if (input.kind !== 'cloud') return {};
+  return Object.fromEntries(CLOUD_OPTION_KEYS.filter(key => Object.hasOwn(input.cloud.record[key] || {}, 'value'))
+    .map(key => [key, input.cloud.record[key].value]));
+}
+
+function cloudOptions(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('cloud_options must be a JSON object.');
+  safeJson(value);
+  for (const [key, selected] of Object.entries(value)) {
+    if (!CLOUD_OPTION_KEYS.includes(key)) throw new Error('cloud_options supports only data_filter and data_process.');
+    if (typeof selected !== 'string') throw new Error(`cloud_options.${key} must use an original service string value.`);
+  }
+  return value;
+}
+
+function applyCloudOptions(input, values, validateChoices = true) {
+  if (input.kind !== 'cloud') throw new Error('cloud_options requires a cloud input.');
+  const next = structuredClone(input);
+  for (const [key, value] of Object.entries(cloudOptions(values))) {
+    const field = next.cloud.record[key];
+    if (!field || !Object.hasOwn(field, 'value')) throw new Error(`The selected cloud record has no ${key} option.`);
+    if (validateChoices && value !== field.value && (!Array.isArray(field.options) || !field.options.includes(value))) {
+      throw new Error(`cloud_options.${key} must match a current service option: ${JSON.stringify(field.options || [])}.`);
+    }
+    field.value = value;
+  }
+  return next;
+}
+
+function cloudDataSchema(state) {
+  const input = state.prepared?.input || state.input;
+  const schema = structuredClone(state.prepared?.argsDataSchema || state.parameter_schema?.args_data || []);
+  const field = schema.find(item => item.type === 'XTCloud' && item.key === input.cloud.key);
+  if (field) field.default_value = structuredClone(input.cloud.record);
+  else schema.push({ key: input.cloud.key, label: input.cloud.label || '', type: 'XTCloud', default_value: structuredClone(input.cloud.record) });
+  return schema;
+}
+
 async function checkInput(root, input, schema, tool) {
   const fields = uploadFields(schema);
   if (input.kind !== 'upload') return;
@@ -360,7 +400,7 @@ async function prepareInputsWithCheckpoint({ root, options, getSchema, uploadFil
   } else if (options.input.kind === 'cloud') {
     const field = (schema.args_data || []).find(item => item.type === 'XTCloud' && item.key === options.input.cloud.key);
     if (!field || !options.input.cloud.record?.data_id) throw new Error('Choose a cloud record from the current input field.');
-    input = structuredClone(options.input);
+    input = structuredClone(checkpoint.metadata.cloud_input || options.input);
     duid ||= 'cloud';
   } else if (options.input.kind === 'none') {
     if ((schema.args_data || []).length) throw new Error('This tool requires an input selection.');
@@ -476,17 +516,24 @@ function preparedDigest(state) {
 }
 
 function publicRun(state) {
+  const isCloud = state.input.kind === 'cloud';
+  const planned = state.planned_parameters && isCloud
+    ? { ...state.planned_parameters, cloud_options: cloudOptionValues(state.input) } : state.planned_parameters;
   return {
     run_id: state.run_id, state: state.state, tool: state.tool,
     skill_version: state.skill_version || SKILL_VERSION, cli_version: state.cli_version || VERSION,
     module_version: state.module_version ?? null, route: state.prepared?.route || state.route || null,
     prepare_phase: state.prepare_phase || null,
     input: publicInput(state.input),
-    planned_parameters: state.planned_parameters,
-    final_parameters: state.prepared ? { args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific } : null,
+    planned_parameters: planned,
+    final_parameters: state.prepared ? { args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific,
+      ...(isCloud ? { cloud_options: cloudOptionValues(state.prepared.input) } : {}) } : null,
     ...(state.schema_version >= 3 ? { parameter_schema: state.prepared
-      ? { args_main: state.prepared.schema || [], args_specific: state.prepared.argsSpecificSchema || [] }
-      : state.parameter_schema } : {}),
+      ? { args_main: state.prepared.schema || [], args_specific: state.prepared.argsSpecificSchema || [],
+        ...(isCloud ? { args_data: cloudDataSchema(state) } : {}) }
+      : { ...state.parameter_schema, ...(isCloud ? { args_data: cloudDataSchema(state) } : {}) } } : {}),
+    ...(state.pending_cloud_options ? { pending_cloud_options: structuredClone(state.pending_cloud_options) } : {}),
+    ...(state.pending_parameter_update ? { pending_parameter_update: structuredClone(state.pending_parameter_update.request) } : {}),
     approval_digest: state.approval_digest,
     submit_digest: state.prepared ? preparedDigest(state) : null,
     requires_confirmation: Boolean(state.prepared && state.submit_approved_digest !== preparedDigest(state)),
@@ -612,6 +659,7 @@ function searchChoice(raw, index) {
 
 async function refreshPreparedParameters(prepared, changes, { updateArgs, buildArgsData, findCloudInput }) {
   const next = structuredClone(prepared);
+  if (changes.cloud_options !== undefined) next.input = applyCloudOptions(next.input, changes.cloud_options);
   next.overrides = {
     args_main: merge(next.overrides?.args_main, changes.args_main || {}),
     args_specific: merge(next.overrides?.args_specific, changes.args_specific || {}),
@@ -676,7 +724,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
       events: state.events,
     });
   };
-  const event = (state, type) => { state.events.push({ time: now(), type }); };
+  const event = (state, type, details = {}) => { state.events.push({ time: now(), type, ...details }); };
   const localCatalog = path.join(root, '.sandbox', 'tool-cache', 'catalog.json');
   const loadCatalog = async () => normalizeCatalog((await readJson(localCatalog, null)) || (await readJson(catalogPath(root))));
 
@@ -728,6 +776,70 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
     event(state, 'history_checked');
     await save(state);
     return publicRun(state);
+  }
+
+  async function editPreparedParameters(state, options) {
+    if (state.state !== 'prepared') throw new Error('Parameters can be edited only before submission.');
+    const pending = state.pending_parameter_update;
+    const editingCloud = options.cloud_options !== undefined || Boolean(pending);
+    const changes = {
+      args_main: merge(pending?.request.args_main, safeJson(options.args_main || {})),
+      args_specific: merge(pending?.request.args_specific, safeJson(options.args_specific || {})),
+    };
+    if (editingCloud && state.input.kind !== 'cloud') throw new Error('cloud_options requires a cloud input.');
+    const desiredCloud = editingCloud ? { ...pending?.request.cloud_options, ...state.pending_cloud_options,
+      ...cloudOptions(options.cloud_options || {}) } : null;
+    const wasApproved = pending?.was_submit_approved ?? (state.submit_approved_digest === preparedDigest(state));
+    const previous = pending?.before_values_digest || digest({ values: parameterValues({ args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific }),
+      input: inputValues(state.prepared.input) });
+    if (editingCloud) {
+      state.pending_parameter_update = { request: { ...changes, cloud_options: desiredCloud },
+        before_values_digest: previous, was_submit_approved: wasApproved };
+      state.pending_cloud_options = desiredCloud;
+      delete state.submit_approved_digest;
+      event(state, 'cloud_options_update_started', { requested: desiredCloud });
+      await save(state);
+    }
+    try {
+      const candidate = structuredClone(state.prepared);
+      if (editingCloud) candidate.input = applyCloudOptions(candidate.input, desiredCloud, false);
+      if (state.schema_version >= 3) {
+        const prepared = await remote('update_parameters', { prepared: candidate, ...changes,
+          ...(editingCloud ? { cloud_options: desiredCloud } : {}) });
+        assertPreparedIdentity(state, prepared);
+        if (prepared.input.kind === 'upload' && digest(prepared.input) !== digest(state.prepared.input)) throw new Error('The parameter update changed the prepared uploads.');
+        state.prepared = prepared;
+      } else {
+        state.prepared.argsMain = mergeMainParameters(state.prepared.argsMain, changes.args_main);
+        state.prepared.argsSpecific = merge(state.prepared.argsSpecific, changes.args_specific);
+      }
+      delete state.pending_parameter_update;
+      if (state.pending_cloud_options) {
+        const actual = cloudOptionValues(state.prepared.input);
+        const mismatch = Object.entries(state.pending_cloud_options).some(([key, value]) => actual[key] !== value);
+        if (mismatch) {
+          state.message = `cloud_options were not applied as requested. Requested ${JSON.stringify(state.pending_cloud_options)}; actual ${JSON.stringify(actual)}.`;
+          event(state, 'cloud_options_not_applied', { requested: state.pending_cloud_options, actual });
+        } else {
+          event(state, 'cloud_options_applied', { requested: state.pending_cloud_options, actual });
+          delete state.pending_cloud_options;
+          state.message = null;
+        }
+      } else if (editingCloud) state.message = null;
+      const current = digest({ values: parameterValues({ args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific }),
+        input: inputValues(state.prepared.input) });
+      if (wasApproved && previous === current && !state.pending_cloud_options) state.submit_approved_digest = preparedDigest(state);
+      event(state, 'prepared_parameters_updated');
+      await save(state);
+      return publicRun(state);
+    } catch (error) {
+      if (state.pending_cloud_options) {
+        state.message = `cloud_options update failed: ${cleanMessage(error.message)} Retry prepare for this run with the pending cloud_options.`;
+        event(state, 'cloud_options_update_failed', { requested: state.pending_cloud_options, message: state.message });
+        await save(state);
+      }
+      throw error;
+    }
   }
 
   const actions = {
@@ -822,6 +934,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
           input = { kind: 'cloud', cloud };
         } else if (selected.kind === 'none') input = { kind: 'none' };
         else throw new Error('Choose upload, demo, record, cloud, or none input.');
+        if (options.cloud_options !== undefined) input = applyCloudOptions(input, options.cloud_options);
         const requested = { args_main: safeJson(options.args_main || {}), args_specific: safeJson(options.args_specific || {}) };
         if (tool === 'gsea_plot' && metadata.args_main?.some(section => section.key === 'id_list' && section.form?.some(field => field.key === 'ids'))) {
           const setting = requested.args_main.id_list?.ids;
@@ -836,12 +949,14 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
           created_at: now(), input, requested, planned_parameters: planned, events: [] };
         if (version >= 3) {
           state.tool_identity = { module_id: tool, uuid: metadata.uuid, route: metadata.route };
-          state.parameter_schema = { args_main: metadata.args_main || [], args_specific: metadata.args_specific || [] };
+          state.parameter_schema = { args_main: metadata.args_main || [], args_specific: metadata.args_specific || [],
+            ...(input.kind === 'cloud' ? { args_data: metadata.args_data || [] } : {}) };
         }
         state.approval_digest = planDigest(state);
         event(state, 'planned'); await save(state);
         return publicRun(state);
       }
+      if (options.cloud_options !== undefined) throw new Error('cloud_options requires a cloud input.');
       const input = await fileSummary(options.file);
       const { workbook } = await readSpreadsheet(root, input.path);
       if (!workbook.SheetNames.length) throw new Error('The workbook has no worksheets.');
@@ -864,8 +979,15 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
       const stage = options.stage || 'plan';
       if (stage === 'submit') {
         if (!state.prepared || state.state !== 'prepared') throw new Error('Prepare the data before final parameter approval.');
+        if (state.pending_parameter_update) throw new Error('Retry the pending cloud_options parameter update before approving submission.');
         if (options.digest !== preparedDigest(state)) throw new Error('The submitted digest does not match the prepared data.');
         state.submit_approved_digest = options.digest;
+        if (state.pending_cloud_options) {
+          event(state, 'cloud_options_actual_values_approved', { requested: state.pending_cloud_options,
+            actual: cloudOptionValues(state.prepared.input) });
+          delete state.pending_cloud_options;
+          state.message = null;
+        }
       } else if (stage === 'plan' || stage === 'upload') {
         if (state.state !== 'planned') throw new Error('Upload approval applies to a new plan.');
         if (options.digest !== state.approval_digest) throw new Error('The submitted digest does not match the plan.');
@@ -878,31 +1000,33 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
     },
     async prepare(options) {
       const state = await load(options.run_id);
+      if (options.cloud_options !== undefined) {
+        cloudOptions(options.cloud_options);
+        if (state.input.kind !== 'cloud') throw new Error('cloud_options requires a cloud input.');
+      }
       if (state.prepared) {
-        if (options.args_main || options.args_specific) {
-          if (state.state !== 'prepared') throw new Error('Parameters can be edited only before submission.');
-          const changes = { args_main: safeJson(options.args_main || {}), args_specific: safeJson(options.args_specific || {}) };
-          const wasApproved = state.submit_approved_digest === preparedDigest(state);
-          const previous = digest({ values: parameterValues({ args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific }), input: inputValues(state.prepared.input) });
-          if (state.schema_version >= 3) {
-            const prepared = await remote('update_parameters', { prepared: state.prepared, ...changes });
-            assertPreparedIdentity(state, prepared);
-            if (prepared.input.kind === 'upload' && digest(prepared.input) !== digest(state.prepared.input)) throw new Error('The parameter update changed the prepared uploads.');
-            state.prepared = prepared;
-          }
-          else {
-            state.prepared.argsMain = mergeMainParameters(state.prepared.argsMain, changes.args_main);
-            state.prepared.argsSpecific = merge(state.prepared.argsSpecific, changes.args_specific);
-          }
-          const current = digest({ values: parameterValues({ args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific }), input: inputValues(state.prepared.input) });
-          if (wasApproved && previous === current) state.submit_approved_digest = preparedDigest(state);
-          event(state, 'prepared_parameters_updated');
-          await save(state);
-        }
+        if (options.args_main || options.args_specific || options.cloud_options !== undefined) return editPreparedParameters(state, options);
         return publicRun(state);
       }
       if (!['planned', 'prepare_failed', 'preparing'].includes(state.state) || state.upload_approved_digest !== planDigest(state)) throw new Error('Approve the current plan before uploading.');
       if (state.state !== 'planned' && ![1, 2, 3].includes(state.prepare_checkpoint_version)) throw new Error('This older preparation has no reliable upload checkpoint. Its upload will not be repeated automatically.');
+      if (options.cloud_options !== undefined) {
+        const requestedCloud = { ...state.pending_cloud_options, ...options.cloud_options };
+        applyCloudOptions(state.input, requestedCloud, false);
+        state.pending_cloud_options = requestedCloud;
+        state.pending_parameter_update = {
+          request: {
+            args_main: merge(state.pending_parameter_update?.request.args_main, safeJson(options.args_main || {})),
+            args_specific: merge(state.pending_parameter_update?.request.args_specific, safeJson(options.args_specific || {})),
+            cloud_options: requestedCloud,
+          },
+          before_values_digest: state.pending_parameter_update?.before_values_digest ||
+            digest({ values: parameterValues(state.planned_parameters), input: inputValues(state.input) }),
+          was_submit_approved: state.pending_parameter_update?.was_submit_approved || false,
+        };
+        delete state.submit_approved_digest;
+        event(state, 'cloud_options_update_requested', { requested: state.pending_parameter_update.request });
+      }
       if (state.schema_version === 1) {
         const current = await fileSummary(state.input.path);
         if (current.sha256 !== state.input.sha256) throw new Error('The input file changed. Create and approve a new plan.');
@@ -919,7 +1043,8 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
         const final = { args_main: state.prepared.argsMain, args_specific: state.prepared.argsSpecific };
         const inputUnchanged = state.input.kind !== 'cloud' || digest(inputValues(state.input)) === digest(inputValues(state.prepared.input));
         if (state.approved_planned_submit && state.planned_parameters && inputUnchanged && digest(parameterValues(final)) === digest(parameterValues(state.planned_parameters))) {
-          state.submit_approved_digest = preparedDigest(state);
+          if (state.pending_parameter_update) state.pending_parameter_update.was_submit_approved = true;
+          else state.submit_approved_digest = preparedDigest(state);
         }
         event(state, 'upload_verified');
       } catch (error) {
@@ -928,6 +1053,7 @@ function createAdapter({ root, remote = createRemote(root), now = () => new Date
         await save(state); throw error;
       }
       await save(state);
+      if (options.cloud_options !== undefined) return editPreparedParameters(state, options);
       return publicRun(state);
     },
     async submit(options) {
@@ -1148,7 +1274,7 @@ async function remoteWorker({ root, action, options }) {
   const xiantao = await lib('xiantao');
   const plots = await lib('xiantao-plot');
   const getSchema = async () => {
-    const tool = toolId(options.tool, root);
+    const tool = toolId(options.tool || options.prepared?.moduleId, root);
     const storage = await lib('storage');
     const menu = await xiantao.resolveToolMenuByCode(auth, await storage.resolveXiantaoToolProductUuid(), tool);
     assertAnalysisMenu(menu);
@@ -1220,7 +1346,18 @@ async function remoteWorker({ root, action, options }) {
       label: record.label || record.info || record.data_id, record })) };
   }
   if (action === 'update_parameters') {
-    return refreshPreparedParameters(options.prepared, { args_main: options.args_main, args_specific: options.args_specific }, parameterDependencies);
+    let prepared = options.prepared;
+    if (options.cloud_options !== undefined) {
+      const metadata = await getSchema();
+      if (metadata.menu.uuid !== prepared.uuid || metadata.menu.route !== prepared.route) throw new Error('The prepared tool identity changed. Create a new plan.');
+      const cloud = await selectCloud(metadata, { key: prepared.input.cloud.key, data_id: prepared.input.cloud.record.data_id });
+      prepared = structuredClone(prepared);
+      prepared.input = applyCloudOptions({ kind: 'cloud', cloud }, {
+        ...cloudOptionValues(options.prepared.input), ...options.cloud_options,
+      });
+    }
+    return refreshPreparedParameters(prepared, { args_main: options.args_main, args_specific: options.args_specific,
+      cloud_options: options.cloud_options }, parameterDependencies);
   }
   if (action === 'specific_search') {
     const prepared = options.prepared;
@@ -1244,7 +1381,8 @@ async function remoteWorker({ root, action, options }) {
           if (capability.mode === 'unsupported') throw new Error(capability.unsupported_reasons.join(' '));
           if (options.input?.kind === 'cloud') {
             const selected = await selectCloud(metadata, { key: options.input.cloud.key, data_id: options.input.cloud.record.data_id });
-            if (digest(inputValues({ kind: 'cloud', cloud: selected })) !== digest(inputValues(options.input))) throw new Error('The selected cloud input changed. Create a new plan.');
+            if (selected.key !== options.input.cloud.key || selected.record.data_id !== options.input.cloud.record.data_id) throw new Error('The selected cloud dataset changed. Create a new plan.');
+            metadata.cloud_input = applyCloudOptions({ kind: 'cloud', cloud: selected }, cloudOptionValues(options.input));
           }
         }
         if (options.input) return metadata;

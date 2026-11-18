@@ -62,7 +62,7 @@ When the user simply asks to use the Xiantao skill for analysis, organize the re
 
 ## Tool discovery
 
-The installed `references/adapted-tools.json` is the bundled tool index. Search it for the user's goal and inspect the selected tool online for its current parameters. The catalog records available input modes, integration status, and actual execution verification. Use those fields when describing the selected tool's current state.
+The installed `references/adapted-tools.json` is the bundled tool index. Search it for the user's goal and inspect the selected tool online for its current parameters. The catalog records available input modes, integration status, and actual execution verification. Use those fields when describing the selected tool's current state. Display entries with `availability.status: "unavailable"` as unavailable and include their recorded reason. Check current service metadata when reassessing availability.
 
 ```js
 var matches = await run('catalog', { query: 'km', offset: 0, limit: 20 });
@@ -121,6 +121,7 @@ await run('plan', {
 await run('plan', {
   tool: selectedCloudToolId,
   input: { kind: 'cloud', key: selectedCloudKey, data_id: selectedDataId },
+  cloud_options: { data_filter: 'service raw string', data_process: 'service raw string' },
   args_specific: selectedAnalysisParameters,
 });
 
@@ -144,6 +145,10 @@ var datasets = await run('cloud', { tool: 'km_plot_gene', key: 'surv', page: 1 }
 
 Choose an actual returned `data_id` and pass it in `plan.input`, along with the matching `key` and any `filter` used to locate it. Resolve several plausible datasets with the user. The plan fixes the selected dataset identity, and preparation obtains its dependent analysis and plotting parameters. Use that prepared run for subsequent searches and edits.
 
+`cloud.filter` searches dataset candidates. Set analysis-level sample filtering and data processing through `cloud_options`, whose optional `data_filter` and `data_process` values are exact service strings. Omitted fields inherit the current values, retaining earlier choices on an existing run. Read their live choices from `parameter_schema.args_data`, show both controls in main and detailed parameter editing, and display the actual value when only one choice is available. Compare `planned_parameters.cloud_options` with `final_parameters.cloud_options` to distinguish requested settings from those adopted by the service.
+
+Pass `cloud_options` to `plan` or `prepare`. A first `prepare` carrying these options prepares the selected input before applying the requested edits within the same run. Before submission, edit them with `prepare({ run_id, cloud_options })` while retaining the selected dataset and input key. When the service retains a different value, show the requested and actual settings, retry the requested edit through the same run's `prepare`, or adopt the returned setting within the user's authorization. Ask for a choice when the existing request leaves that decision open. An interrupted or unapplied edit is retried with the same `run_id` and requested `cloud_options`.
+
 ### Input checks and existing runs
 
 Apply file extension, size, required-slot, and data-layout requirements from the selected tool's current schema. Use a suitable reader for the actual format. The ranked-list and gene-set matrix checks described above apply to the corresponding GSEA tools. Formats with their own structure follow the service's format instructions and preparation response.
@@ -160,9 +165,9 @@ New tools use versioned run state for their inputs and dynamic parameters. The f
 | `catalog` | `{ "query": "analysis-keyword", "limit": 20 }` | Matching tools, purposes, input modes, integration status, and verification status |
 | `inspect` | `{ "tool": "selected-tool-id" }` | Current dynamic input, record candidates, and parameter information |
 | `cloud` | `{ "tool": "selected-tool-id", "key": "cloud-field-key", "page": 1 }` | Actual dataset candidates and pagination |
-| `plan` | `{ "tool": "selected-tool-id", "input": { "kind": "upload", "files": { "main": "absolute-local-path" } }, "args_main": {}, "args_specific": {} }` | `run_id`, `approval_digest`, input summary, planned parameters, and expected outputs |
+| `plan` | `{ "tool": "selected-tool-id", "input": { "kind": "upload", "files": { "main": "absolute-local-path" } }, "args_main": {}, "args_specific": {} }`, with optional `cloud_options` for cloud inputs | `run_id`, `approval_digest`, input summary, planned parameters, and expected outputs |
 | `approve` | `{ "run_id": "returned-run-id", "digest": "approval_digest", "stage": "plan" }` | User's execution request and parameter choices are associated with this plan |
-| `prepare` | `{ "run_id": "same-run-id" }` | Selected input prepared, with `final_parameters`, `submit_digest`, and `requires_confirmation` returned |
+| `prepare` | `{ "run_id": "same-run-id" }`, with optional `args_main`, `args_specific`, or `cloud_options` edits | Selected input prepared, with `final_parameters`, `submit_digest`, and `requires_confirmation` returned |
 | `specific_search` | `{ "run_id": "prepared-run-id", "key": "specific-field-key", "query": "search-term" }` | Dynamic choices for the selected input and field |
 | `approve` | `{ "run_id": "same-run-id", "digest": "submit_digest", "stage": "submit" }` | User's confirmation of changed actual parameters is recorded when required |
 | `submit` | `{ "run_id": "same-run-id" }` | Prepared parameter snapshot submitted, or an outcome retained for inspection |
@@ -187,9 +192,9 @@ Use the current request and previously confirmed choices to identify the editing
 | All parameters, show everything | Display the full current value table directly, then edit the fields or groups the user specifies |
 | An explicit item, such as dimensions or box width | Locate the matching schema field, show its current value, and apply the requested change |
 
-Main parameters are a presentation grouping. Choose them from the selected tool's current schema and the user's goal. For raincloud plots, show the plot components, orientation, titles, colors, dimensions, and fonts. For GSEA analysis, show the available species and gene-set choices, ranking-input context, and analysis settings. For custom gene sets, show both file assignments and analysis settings. For record-based plots, show the saved record, result-item selection, and main figure settings. For cloud analyses, include the dataset and the available gene, clinical-variable, grouping, or outcome selections relevant to the request.
+Main parameters are a presentation grouping. Choose them from the selected tool's current schema and the user's goal. For raincloud plots, show the plot components, orientation, titles, colors, dimensions, and fonts. For GSEA analysis, show the available species and gene-set choices, ranking-input context, and analysis settings. For custom gene sets, show both file assignments and analysis settings. For record-based plots, show the saved record, result-item selection, and main figure settings. For cloud analyses, include the dataset, data filtering and processing, and the available gene, clinical-variable, grouping, or outcome selections relevant to the request.
 
-Detailed parameters use every current `args_main` group and `args_specific` field. New-tool v3 plans and prepared runs expose them through `parameter_schema.args_main` and `parameter_schema.args_specific`. After preparation or an edit, use the latest returned `parameter_schema` for the next question. Existing v1/v2 flows use their inspected schema. For "show everything", display the full current value table. For field-by-field configuration, continue through the groups until the user finishes editing or all groups have been handled.
+Detailed parameters use every current `args_main` group, `args_specific` field, and the cloud options in `args_data`. New-tool v3 plans and prepared runs expose them through `parameter_schema.args_main`, `parameter_schema.args_specific`, and `parameter_schema.args_data`. After preparation or an edit, use the latest returned `parameter_schema` for the next question. Existing v1/v2 flows use their inspected schema. For "show everything", display the full current value table. For field-by-field configuration, continue through the groups until the user finishes editing or all groups have been handled.
 
 Collect choices in batches through the host's `ask_user_question`. Each call supports 1–3 questions. Wait for each batch of answers before continuing. Use `single-select` or `multi-select` for each question, with 2–16 unique, nonempty options. Let the user's editing intent determine the question scope. Apply values already provided by the user directly. Present field labels in the response language, with current values and units. Derive enum choices from the schema and use grouping or pagination for more than 16 choices. Map displayed labels back to the exact original schema keys and values when invoking the adapter. Preserve user-entered titles and labels.
 
@@ -213,7 +218,7 @@ Each returned choice contains `index`, `label`, `raw`, `value`, and `value_type`
 
 When the requested value already appears in the current field's `selected` or `default_value`, retain that exact service value. Search responses can exclude an already selected item.
 
-Update the same prepared run with `prepare({ run_id, args_main, args_specific })`. For v3 runs this refreshes dependent parameters online and returns the latest `final_parameters`, `parameter_schema`, and `submit_digest`. Use those returned fields for further edits and the execution summary. Preserve earlier explicit choices that remain valid in the new schema, and resolve missing or changed required selections before submission.
+Update the same prepared run with `prepare({ run_id, args_main, args_specific, cloud_options })`, supplying the fields being edited. For v3 runs this refreshes dependent parameters online and returns the latest `final_parameters`, `parameter_schema`, and `submit_digest`. Use those returned fields for further edits and the execution summary. Preserve earlier explicit choices that remain valid in the new schema, and resolve missing or changed required selections before submission.
 
 ### Execution authorization and previews
 
@@ -239,9 +244,9 @@ When additional execution confirmation is needed, use the host's actual `ask_use
 }
 ```
 
-Reuse execution authorization that covers the current task. When `prepare` returns `requires_confirmation`, display the differences between actual and planned parameters, wait for user confirmation, then call `approve` with the `submit` stage. The adapter also accepts the `upload` stage. The main workflow records execution authorization with the `plan` stage.
+Reuse execution authorization that covers the current task. When `prepare` returns `requires_confirmation`, display the differences between actual and planned parameters. Associate explicit user parameter choices with the updated snapshot under the existing execution request, and obtain a decision for differences outside that authorization before calling `approve` with the `submit` stage. Use the cloud-option comparison and same-run editing flow above when requested values were not adopted. The adapter also accepts the `upload` stage. The main workflow records execution authorization with the `plan` stage.
 
-After preparation and before submission, the user can request parameter changes. Call `prepare` with the changes in `args_main` or `args_specific` to update the parameter snapshot for the selected input. Show the updated `final_parameters`. Use the new `submit_digest` to record submission authorization based on the existing execution request and current parameter choices.
+After preparation and before submission, the user can request parameter changes. Call `prepare` with the changes in `args_main`, `args_specific`, or `cloud_options` to update the parameter snapshot for the selected input. Show the updated `final_parameters`. Use the new `submit_digest` to record submission authorization based on the existing execution request and current parameter choices.
 
 ### Saving analysis results
 

@@ -5,13 +5,11 @@
 ## 当前状态
 
 - 已完成 389 个工具的输入与调用路径接入，其中上传型 302 个、云端数据型 42 个、历史记录型 45 个。目录分别记录接入和实际执行验证状态，依赖固定为 `@helixlife-ai/xiantao@0.1.42`。
-- 12 个 `category_*` 项属于导航节点，旧版客户端将其误识别为分析模块并查询参数，产生了历史错误记录。当前模块范围为 390 个，包含 389 个已接入模块和 1 个使用 `XTData` 的 `gds_diff`，后者超出现有 CLI 的输入表达能力。
-- 2026-11-17 已重新获取线上菜单并核对分类，结果为 390 个分析模块、389 个已接入、1 个输入不支持、0 个接口阻塞，原有 7 个真实验证标记均保留。
+- 390 个分析模块中有 389 个已接入，服务标为占位的 `gds_diff` 暂不可用。另有 12 个 `category_*` 导航节点。
+- 17 个已接入模块有真实服务调用和产物交付证据，372 个待逐项实测。验证按模块计数，证据包括单模块测试和四个多模块研究案例。[工具清单](skills/xiantao/references/adapted-tools.json)
 - [仙桃 skill](skills/xiantao/SKILL.md) 和 [工作流说明](skills/xiantao/references/workflow.md) 规定计划、确认、上传、执行、恢复和产物交付。
 - 仙桃 `status` 已返回 `authorized=true`，`inspect` 已成功。[合成测试文件](skills/xiantao/assets/synthetic.xlsx) 含两组共 24 行人工数据，`group`／`value` 符合当前 schema 的首列分类、第二列数值布局。
-- 开发沙盒使用 `personal-xiantao`。2026-11-17 已通过原生替换接口更新常用 Open-Science 的 `imported-xiantao`，32 个包文件与源码逐项一致，启用状态和 Agent 访问设置核对通过，重复导入同包返回 `unchanged`。
-- 本轮本地回归 149 项全部通过，最终 ZIP 为 454,301 字节、32 个文件。旧 Session 缓存升级、新 Session 资源准备，以及上传、云端、历史记录三类真实任务均通过复查，20 个新产物全部交付并完成可打开性核验。常用 App 的 Resource center → Skills → Imported 下已实际确认 `xiantao` 条目和详情可见。包摘要和会话证据见[验收记录](docs/VALIDATION.md)。
-- 2026-11-16 已有 7 个工具完成真实运行与交付验证，五个最终场景共交付 39 个产物，当轮标准包升级后复查通过。其余已接入工具的逐项实测状态在目录中独立维护。
+- 当前版本为 Skill 0.3.0。开发沙盒使用 `personal-xiantao`，常用 Open-Science 使用原生 ZIP 导入的 `imported-xiantao`。包摘要、回归和会话证据见[验收记录](docs/VALIDATION.md)。
 - 后续开发顺序、阶段状态和完成条件见 [开发路线图](docs/ROADMAP.md)。
 - Open-Science Agent 与 DeepSeek 的沙盒配置及 onboarding 已完成，`doctor.ready=true`，Main model 已设为 `deepseek-flash`。真实 Flash Agent 已通过账号、工具参数检查及宿主记录交付测试。
 - 合成数据任务已完成，PDF、TIFF 和脱敏运行记录已发布到 AIPOCH Open-Science，宿主文件摘要及产物来源核验通过。

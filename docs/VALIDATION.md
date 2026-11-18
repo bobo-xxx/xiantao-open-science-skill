@@ -1,6 +1,38 @@
 # 验收记录
 
-更新日期为 2026-11-17。
+更新日期为 2026-11-18。
+
+## 2026-11-18 验证记录与案例接续收尾
+
+目录已回填 24 条采用的真实运行证据，覆盖 17 个模块。来源包括早期验收 7 条、四个多模块研究案例 16 条、云端过滤与预处理验收 1 条。此次复核比对了 24 份运行记录及 114 个仙桃服务输出文件的摘要，并保存实际测试版本、输入来源和输出格式。当前有 389 个已接入模块，其中 17 个有真实服务调用与产物交付证据，372 个待逐项验证。`gds_diff` 保留不可用标记。保有原验收材料的工作区可以运行 `node scripts/update-tool-verification.cjs` 进行只读复核，加 `--write` 回填目录。[证据来源清单](../scripts/verification-sources.json) [工具目录](../skills/xiantao/references/adapted-tools.json)
+
+案例调度在取消后记录同一会话已关联的仙桃任务，并在接续前刷新任务状态。已有结果进入收集或交付，有提交记录的任务沿原 `run_id` 恢复。若启动响应丢失，重试复用已保存的接续请求与幂等键。新下游步骤可以继续执行。同一步有意重算时通过 `--recompute <run_id> --reason <说明>` 记录目标和原因。外部案例控制脚本的改动以补丁保存，已在原脚本副本验证。[接续实现](../scripts/study-recovery.cjs) [控制脚本补丁](../scripts/study-controller-integration.patch)
+
+Cox 案例按历史取消时点离线重放。接续逻辑找回了已提交一次、当时已出结果的原 Cox 任务，并生成复用该结果的指示。SDK 接续启动和新增仙桃分析调用均为 0。[离线重放命令](../scripts/replay-study-recovery.cjs) [重放结果](../.sandbox/study-recovery-20261118/archived-cox-replay.json)
+
+全量本地回归 188 项通过。新增覆盖验证回填和目录更新、取消后复用结果、提交状态未明的恢复、活跃会话、启动响应丢失、下游步骤及明确重算。[测试输出](../.sandbox/closeout-20261118/unit-tests.txt)
+
+Skill 0.3.0 与仙桃 CLI 0.1.42 的收尾构建为 468,291 字节、32 文件，ZIP SHA-256 为 `a874e4a32a6ca5753d8449402f5e2987fa9b8e0ce829141f0e0bbad0322e1847`，28 项资源的清单 SHA-256 为 `cb63a7932ad5f01c5a6a697a98c4acad0b21d61a454c708a727a79daf0df4779`。已通过官方校验器和本机原生 ZIP 预览、替换及重复导入。源码、ZIP、安装文件和 Agent 实际加载的副本摘要逐项一致，`imported-xiantao` 保持启用，Skill 与 Agent 访问设置一致。旧目录缓存失效后可查到 17 个已验证模块，两条已完成运行的状态、记录文件和批准摘要均与升级前相同。[本机安装与恢复核验](../.sandbox/closeout-20261118/installation-verification.json) [Agent 加载文件核验](../.sandbox/closeout-20261118/agent-projection.json)
+
+## 2026-11-18 不可用模块标记
+
+按用户要求，将服务名称为“占位/不可用”的 `gds_diff` 暂标为不可用模块。目录新增 `availability.status: unavailable`，原因来源为服务菜单，原有 `XTData` 输入边界及技术接入状态保留。工作流说明按该标记展示模块状态，路线图记录后续依据服务可用性和输入协议重新核查。
+
+164项现有测试通过。更新后的32文件标准包已原生替换本机Skill，SHA-256为 `e1b8306471e92305bb0bcd0d51359d629345b562f4ec7733fbb9d4be94128aa9`。源码、包及正式安装逐文件校验一致，既有运行目录的物化仅更新内置目录，模块查询已返回不可用标记，两个已完成运行的state摘要核对相同。[标记与安装核验](../.sandbox/gds-unavailable-20261118/verification.json)
+
+## 2026-11-18 云端过滤与预处理参数
+
+Skill 0.3.0 已接入 `cloud_options.data_filter` 和 `cloud_options.data_process`，复用仙桃 CLI 0.1.42。计划、首次准备和提交前编辑均支持这两项，候选与实际采用值通过在线 schema、参数回显和运行记录展示。编辑请求在准备前持久化，编辑失败保留基线和待处理请求，旧运行继续使用原摘要与断点。
+
+本地164项测试全部通过，其中新增15项覆盖选项选择、首次准备、失败重试、同批参数保留、服务未采纳请求、陈旧候选刷新及旧v3恢复。现有v1/v2和打包、运行时检查通过。[测试输出](../.sandbox/cloud-options-20261118/unit-tests.txt)
+
+标准包为456,726字节、32个文件，SHA-256为 `fcc9c643047cbe90c05fcc9c54e627fb5e2340d3f38c372e39021de16284d351`。已通过原生接口更新正式安装的 `imported-xiantao`，32个文件与源码及ZIP逐项一致，28项运行资源摘要有效。[包校验](../dist/xiantao-validation.json) [正式安装核验](../.sandbox/cloud-options-20261118/installation-check.json)
+
+正式Open-Science Agent与DeepSeek Flash在会话 `0abd697b-3bfe-4a64-a684-e4bc4365dc8e` 完成一次TCGA-LUAD／CXCL9免疫分组图验证。计划保留未去重过滤，首次 `prepare` 修改为“去除正常+去除无临床信息+去除重复”，服务实际回显与选择一致。预处理实际候选只有 `log2(value+1)`，按固定值呈现。新鲜适配器回读同一运行后完成一次提交，运行 `84698545-1ec0-4573-aa61-affc125cc8d8` 已完成。
+
+去重前实表为539条RNAseq样本、516名患者，去重后为516条样本、516名患者，额外重复样本由23条降为0。患者集合一致，高低表达组各258条。旧运行 `f0a83d2a-1c7f-4b5b-98bf-d00dfb02064d` 的恢复读取也通过，原state文件SHA-256前后相同。[实际参数与运行验证](../.sandbox/cloud-options-20261118/results/CLOUD_OPTIONS_VALIDATION.json)
+
+5个原始服务文件、1份运行记录及1份验证JSON，共7个Artifact已完成实际下载、字节数、SHA-256和发布存储一致性核验。全部文件关联真实完成的REPL复制或写入记录，图件已查看。[交付核验](../.sandbox/cloud-options-20261118/delivery-verification.json) [生成记录核验](../.sandbox/cloud-options-20261118/artifact-producer-check.json) [图件预览](../.sandbox/cloud-options-20261118/group-comparison-preview.png)
 
 ## 2026-11-17 目录分类修复与正式安装更新
 

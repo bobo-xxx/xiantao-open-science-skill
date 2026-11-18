@@ -4020,7 +4020,7 @@
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
       ],
-      "verification": "not-validated",
+      "verification": "remote-validated",
       "integration_status": "integrated",
       "input": {
         "mode": "cloud",
@@ -4065,7 +4065,78 @@
         "attempts": 1,
         "sha256": "52bacc42a0bc0429b51364b91c06459f7da6a9c89e1deb1c702a75aeb7b99dcd"
       },
-      "category_title": "Interaction networks"
+      "category_title": "Interaction networks",
+      "verification_evidence": [
+        {
+          "run_id": "62c74b08-3232-4615-bdba-cc6a3991ed00",
+          "source": {
+            "id": "study-gene-immune-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:55:14.349Z",
+          "tool_identity": {
+            "module_id": "cor_point_immu",
+            "uuid": "e71a4c33-3da7-4a44-8bef-83eca49d9dcf",
+            "route": "app1.cor_point_immu"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "cloud",
+          "output_formats": [
+            "pdf",
+            "pptx",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "95e11c9964057dd593ba21ca73d5b7afe4837fbb481a055cf3ea4b8307a150fd",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 142357,
+              "sha256": "3389426354a984d2d22a21c66e18cd56a7f41c8e158234a5d157fd0fd79b5f3b"
+            },
+            {
+              "format": "pdf",
+              "bytes": 39460,
+              "sha256": "195d28bcacf4919d87901456f2a010760912512a9a7217e7e3c6ea836f8c21b8"
+            },
+            {
+              "format": "tiff",
+              "bytes": 263486,
+              "sha256": "735024dd1b3af8a3ab3b0074f9d538637c171fe88b8d00849ac746b9f139e52a"
+            },
+            {
+              "format": "pptx",
+              "bytes": 39597,
+              "sha256": "d729622e1133cdf0eb8c570fcf059a9d9cadbbe9019ac9d34662c8868dad30c0"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 27228,
+              "sha256": "53dfbd26d29fa825ec3e83b402450b4b1ab947ef5575d17fb3d67cfbf941bc17"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 6839,
+              "sha256": "057736207e2b164b9b5309e8c50828b7da72e38357cd53196a008afd685f1ba7"
+            }
+          ]
+        }
+      ],
+      "verified_input_sources": [
+        "cloud"
+      ],
+      "observed_output_formats": [
+        "pdf",
+        "pptx",
+        "tiff",
+        "xlsx",
+        "zip"
+      ]
     },
     {
       "id": "cor_point_plot",
@@ -4275,7 +4346,7 @@
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
       ],
-      "verification": "not-validated",
+      "verification": "remote-validated",
       "integration_status": "integrated",
       "input": {
         "mode": "upload",
@@ -4318,7 +4389,64 @@
         "attempts": 1,
         "sha256": "76e97e191c2c05b9b2077a315f62ddb2aefce1cbcd079c8c0b909aec5b81f037"
       },
-      "category_title": "Clinical analysis"
+      "category_title": "Clinical analysis",
+      "verification_evidence": [
+        {
+          "run_id": "8840cfe8-3d74-4ebe-937e-219d294f38b6",
+          "source": {
+            "id": "study-clinical-survival-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T10:24:46.652Z",
+          "tool_identity": {
+            "module_id": "cox_analysis",
+            "uuid": "8bf7c9ed-76d2-4ddc-bb68-5cdc542a25ac",
+            "route": "app2.cox_analysis"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "local-file",
+          "output_formats": [
+            "docx",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "13f7544ae2604fb191b1f4da541fc3e368df79516142bd8092c0e6bfc2098f7f",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 27104,
+              "sha256": "75b7efda0235059f66bab35b941e6a6d9d3693a9891653d2c7e740664603c9df"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 8722,
+              "sha256": "c29c4a707461ca8be2ff284cef49641f8773a1003a303769734482d238d60ae1"
+            },
+            {
+              "format": "docx",
+              "bytes": 14080,
+              "sha256": "f65eeb7d69a6ab502d3757f9a2262a9124aac17da3d26277cc0ab392c06bed96"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 14093,
+              "sha256": "c9f3823dad4cc135d82487dd579e8dedc3e0057d7afa70e6338af10c00bc73b9"
+            }
+          ]
+        }
+      ],
+      "verified_input_sources": [
+        "local-file"
+      ],
+      "observed_output_formats": [
+        "docx",
+        "xlsx",
+        "zip"
+      ]
     },
     {
       "id": "cox_analysis_cloud",
@@ -4443,7 +4571,7 @@
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
       ],
-      "verification": "not-validated",
+      "verification": "remote-validated",
       "integration_status": "integrated",
       "input": {
         "mode": "upload",
@@ -4488,7 +4616,114 @@
         "attempts": 1,
         "sha256": "aecd94ba6a5968d48a841a5f7c4e161e6ed8bd5fc4a185a450c31cb4f1c3ca25"
       },
-      "category_title": "Clinical analysis"
+      "category_title": "Clinical analysis",
+      "verification_evidence": [
+        {
+          "run_id": "b7362b51-5bfc-412c-95c6-e16df2d84afb",
+          "source": {
+            "id": "study-clinical-survival-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T10:26:02.488Z",
+          "tool_identity": {
+            "module_id": "cox_ph",
+            "uuid": "3942ecb2-8b78-49e0-a5a0-498a3c1ccd7a",
+            "route": "app2.cox_ph"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "local-file",
+          "output_formats": [
+            "pdf",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "6731fa1fb5688d674a83428d612c4286de6e25b38cc17c21a05687cf21fa77fe",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 89769,
+              "sha256": "b6878207063b37bda3cb6ea8933e065545ca5dd1efd642437f45949f77b39f3c"
+            },
+            {
+              "format": "pdf",
+              "bytes": 15416,
+              "sha256": "936cef15bf3fe04858e2c467f979c78db1cc20b16b027ec2e178aecb20b3d524"
+            },
+            {
+              "format": "tiff",
+              "bytes": 110744,
+              "sha256": "fb5ca508ca6789b7f70bd185d3172c28b50dd6cdc06e56b1c20a4f4eec308431"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 6704,
+              "sha256": "5c1f8cfb8d45ebb1040a5435d410f47978b520d72f2f3242fda2bed4f9625d6a"
+            }
+          ]
+        },
+        {
+          "run_id": "ca7016ff-e2a4-4303-9fca-bfbc04006faf",
+          "source": {
+            "id": "study-clinical-survival-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T10:25:28.415Z",
+          "tool_identity": {
+            "module_id": "cox_ph",
+            "uuid": "3942ecb2-8b78-49e0-a5a0-498a3c1ccd7a",
+            "route": "app2.cox_ph"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "local-file",
+          "output_formats": [
+            "pdf",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "9585e6e2cee04dea8f87e7b6b1f19e4413d58281d93ad140fd52a60e89b6b77a",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 110398,
+              "sha256": "0de0399f58b172d7fdedfe97bdf0b71b9305a56292064a39597ac50ea8ba8800"
+            },
+            {
+              "format": "pdf",
+              "bytes": 15452,
+              "sha256": "e2ed03d1d4d9275db102ab4a28ca98f9ff9d860d1f0fb5e7b8e317989daa55a1"
+            },
+            {
+              "format": "tiff",
+              "bytes": 144454,
+              "sha256": "292de2d1020c486bec0247d4f11bbef8aae3d028e141ceaee1574531a21a2d44"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 6704,
+              "sha256": "177dfd526a96b9f77fc90330827c460775d3d4828ded1fd3c23eb0aca87c9c57"
+            }
+          ]
+        }
+      ],
+      "verified_input_sources": [
+        "local-file"
+      ],
+      "observed_output_formats": [
+        "pdf",
+        "tiff",
+        "xlsx",
+        "zip"
+      ]
     },
     {
       "id": "cox_ph_record",
@@ -8228,7 +8463,12 @@
       "uuid": "a237364e-7a26-4dae-abdd-18d5fcd9b449",
       "menu_path": "-140-141-",
       "directory_marked": false,
-      "purpose": "Run gds diff in other analyses.",
+      "purpose": "Unavailable service placeholder requiring an XTData sample-information input.",
+      "availability": {
+        "status": "unavailable",
+        "reason": "The service lists this module as placeholder/unavailable.",
+        "source": "service-menu"
+      },
       "outputs": [
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
@@ -8520,7 +8760,7 @@
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
       ],
-      "verification": "not-validated",
+      "verification": "remote-validated",
       "integration_status": "integrated",
       "input": {
         "mode": "upload",
@@ -8565,7 +8805,158 @@
         "attempts": 1,
         "sha256": "102f015e7b0bd419cbfe3635989c611150bbdb3336d8ed853de995c22359fb60"
       },
-      "category_title": "Functional enrichment"
+      "category_title": "Functional enrichment",
+      "verification_evidence": [
+        {
+          "run_id": "65ac850c-b0cf-4c71-ad2b-5cb2991e9e2f",
+          "source": {
+            "id": "study-rnaseq-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:36:20.974Z",
+          "tool_identity": {
+            "module_id": "gokegg_analysis",
+            "uuid": "f93ca87e-c226-4c2d-a075-b031b33d84c7",
+            "route": "app3.gokegg_analysis"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "local-file",
+          "output_formats": [
+            "docx",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "e3283ac7472df3a9fc1492124d7b11c0df28b404ed2f5a822042f80274a6601d",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 27306,
+              "sha256": "a763d73fc89dbbd597b3142143432506ac0ccae574f696706979311b8ea2e03d"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 121146,
+              "sha256": "3ad4dd6adcd479e23b5472892f00a2e0120b4ff393c53e2e91d46873b8517769"
+            },
+            {
+              "format": "docx",
+              "bytes": 15650,
+              "sha256": "7933765976e5eec9e0ebe21580c8348d84b4e1be9b7df1b431ce79793b2d518d"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 33481,
+              "sha256": "ccbd0ea3297dc22f19ce05329007bc19e458f0fab867fbb5fc4a1cbf4efe2c1a"
+            }
+          ]
+        },
+        {
+          "run_id": "cd1bf889-fe35-456a-900e-dc601af102e6",
+          "source": {
+            "id": "study-rnaseq-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:36:29.951Z",
+          "tool_identity": {
+            "module_id": "gokegg_analysis",
+            "uuid": "f93ca87e-c226-4c2d-a075-b031b33d84c7",
+            "route": "app3.gokegg_analysis"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "local-file",
+          "output_formats": [
+            "docx",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "742e5463b26065fdaffbc9285738d04c2db55369d7c9bbcff1d3f7ab1f43a2bf",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 27203,
+              "sha256": "69fa09d47703ae59e8b67741680044ee6d8b7b66e26a1fdcf44cde1391dcddd8"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 42547,
+              "sha256": "82fcb8dc51121dc028c50de3cbb3f455000ccc6d2f98edb98c28d75197adf793"
+            },
+            {
+              "format": "docx",
+              "bytes": 15613,
+              "sha256": "2804baa78344bc0c4c79e135ea1f85ed8fd0367a1849fc97d7d7897f1c9aa254"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 20486,
+              "sha256": "9b4e1271a46c6a075df2f3cf1c9a15493c177487a784c2d07dbb0d733bd48660"
+            }
+          ]
+        },
+        {
+          "run_id": "ea917f51-3c77-49d0-a640-878974d4d766",
+          "source": {
+            "id": "study-rnaseq-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:36:39.853Z",
+          "tool_identity": {
+            "module_id": "gokegg_analysis",
+            "uuid": "f93ca87e-c226-4c2d-a075-b031b33d84c7",
+            "route": "app3.gokegg_analysis"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "local-file",
+          "output_formats": [
+            "docx",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "42bc357a0aa8b69810f9f3bb2c27b203482b3698a43fd92de0874329ece4c990",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 27235,
+              "sha256": "3cc9ca46228ffefebde94ed8d61b1e640c6f0f43e38b98273dc4d7342f73a85b"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 80872,
+              "sha256": "1a554425c1567c73ae23ff426d823295b97576b3b06108539bbd59df5513f18f"
+            },
+            {
+              "format": "docx",
+              "bytes": 15546,
+              "sha256": "bc12d7624f05e88998f481a569c322a9cdb42ff4ba22c9d786155c43eb3d9234"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 19788,
+              "sha256": "e864191649d88b64025868f9685e2eb3168f3297627068b6ccdf5d2cc1228e63"
+            }
+          ]
+        }
+      ],
+      "verified_input_sources": [
+        "local-file"
+      ],
+      "observed_output_formats": [
+        "docx",
+        "xlsx",
+        "zip"
+      ]
     },
     {
       "id": "gokegg_bar",
@@ -8901,7 +9292,7 @@
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
       ],
-      "verification": "not-validated",
+      "verification": "remote-validated",
       "integration_status": "integrated",
       "input": {
         "mode": "record",
@@ -8937,7 +9328,80 @@
         "attempts": 1,
         "sha256": "bbdee4cbeab476916c948df3fd66690bbca23a194b20c30c4c1aaf37450f8499"
       },
-      "category_title": "Functional enrichment"
+      "category_title": "Functional enrichment",
+      "verification_evidence": [
+        {
+          "run_id": "b497218d-b1c7-4373-8647-43c035379575",
+          "source": {
+            "id": "study-rnaseq-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:38:23.126Z",
+          "tool_identity": {
+            "module_id": "gokegg_point",
+            "uuid": "d45c8b72-b83d-4fa9-9643-79cd44db9f1f",
+            "route": "app3.gokegg_point"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "saved-record",
+          "output_formats": [
+            "docx",
+            "pdf",
+            "pptx",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "46ba6b718e0b7475d4884821a29123dc3b9711e03e845a5770a27fd53aca3c0e",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 97521,
+              "sha256": "c079f36dda05f157eaea7479c3f4d36e99fd3f721ef45b78d82a020bed57bca3"
+            },
+            {
+              "format": "pdf",
+              "bytes": 8443,
+              "sha256": "6f542e09a1eb951914e32ad217d9b4388d973213a05d01e4c50a16d06d60ecf1"
+            },
+            {
+              "format": "tiff",
+              "bytes": 228048,
+              "sha256": "fc599d1724f0b2eac5619686ae325d5b5c4df98a957705ef93e42f3f80010b14"
+            },
+            {
+              "format": "pptx",
+              "bytes": 26712,
+              "sha256": "a4b185317816e3b23c4f41849339d2ee4ccf039c75efef5306f849b934f370ab"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 9020,
+              "sha256": "96c99bd4f39396ffd6b142f5e881ffedd3474551405e9d31a329c4aa0e2d15a6"
+            },
+            {
+              "format": "docx",
+              "bytes": 14885,
+              "sha256": "2cc3a3af52b240148fd24a3ca0e0008114f41d2b591603d11177fac91cd5d81a"
+            }
+          ]
+        }
+      ],
+      "verified_input_sources": [
+        "saved-record"
+      ],
+      "observed_output_formats": [
+        "docx",
+        "pdf",
+        "pptx",
+        "tiff",
+        "xlsx",
+        "zip"
+      ]
     },
     {
       "id": "gokegg_point_group",
@@ -9382,6 +9846,62 @@
         "tiff",
         "pptx",
         "xlsx"
+      ],
+      "verification_evidence": [
+        {
+          "run_id": "d2242a5d-16d1-4696-bfb6-9e03043825b1",
+          "source": {
+            "id": "catalog-validation-20261116",
+            "sha256": "8d7075092aa211d983265dfda315b5adac0ffa35c627df10980610cb5929bd11"
+          },
+          "completed_at": "2026-11-16T10:31:27.968Z",
+          "tool_identity": {
+            "module_id": "group_plot",
+            "uuid": "1031b6c4-3c27-43d5-a535-39d9b2a7605c",
+            "route": "app1.group_plot"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "local-file",
+          "output_formats": [
+            "pdf",
+            "pptx",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "48fb6436d7149ba9897eae3b96508b8b5f0e6bb9ca9626a8611b1f0bca932dd0",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 35410,
+              "sha256": "d910d6d22123eaf3eafa63261ebd0e30db3c9ab0496b0cd05cc2c8e06e3af421"
+            },
+            {
+              "format": "pdf",
+              "bytes": 5823,
+              "sha256": "e971e24ae4a27db373993895c558972ab8f21179894c9b6cc2010220c0aeaf48"
+            },
+            {
+              "format": "tiff",
+              "bytes": 70488,
+              "sha256": "ca3b2e0c725f6340fa2b9117b1bae4c37937beb43644b378e8670dcf0d18982c"
+            },
+            {
+              "format": "pptx",
+              "bytes": 25061,
+              "sha256": "ec1931b11ba698cd5efae318da3652317919b335417cc46869186666bce5ed2b"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 6820,
+              "sha256": "fd7c090da24b8885f92776c5af04ae8013dabaf8e5ba8c4720cd4118acb1061e"
+            }
+          ]
+        }
       ]
     },
     {
@@ -9398,7 +9918,7 @@
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
       ],
-      "verification": "not-validated",
+      "verification": "remote-validated",
       "integration_status": "integrated",
       "input": {
         "mode": "cloud",
@@ -9451,7 +9971,73 @@
         "attempts": 1,
         "sha256": "d407c44f8efdf29ef92b4e217d4c721a40854701adeefb65ce4c79f6521ffac4"
       },
-      "category_title": "Clinical analysis"
+      "category_title": "Clinical analysis",
+      "verification_evidence": [
+        {
+          "run_id": "29d01cb8-511a-431e-894d-b3de652ecb45",
+          "source": {
+            "id": "study-expression-survival-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:07:26.630Z",
+          "tool_identity": {
+            "module_id": "group_plot_clin",
+            "uuid": "90987714-c77a-4498-816e-5c5c2d3ca59a",
+            "route": "app1.group_plot_clin"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "cloud",
+          "output_formats": [
+            "pdf",
+            "pptx",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "5d09eae3e2a4bdd54fa6a8250ad3af67e0be39483b9b1ff609633b5d651b2117",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 48326,
+              "sha256": "0cbf4423b7721098a38205a975977ea8a90f8a5421213db6b8b0a45dd20dfb69"
+            },
+            {
+              "format": "pdf",
+              "bytes": 6387,
+              "sha256": "2bdebb3fe76b93a3fc7674434ef18db3b0705c1ad90c7751b59f3e43c18c6798"
+            },
+            {
+              "format": "tiff",
+              "bytes": 77404,
+              "sha256": "25e29b346d6d7e5a6bcc9a3f066ce83625ec0cdf4e5f854fb7e4471ae1ceb481"
+            },
+            {
+              "format": "pptx",
+              "bytes": 25536,
+              "sha256": "bff2bed661917e8919e991c3547560c5fdef332e7239241aeee726481c2db986"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 7020,
+              "sha256": "0791185300430d0765da27259cec98a633497266e66d03693c52082235747c66"
+            }
+          ]
+        }
+      ],
+      "verified_input_sources": [
+        "cloud"
+      ],
+      "observed_output_formats": [
+        "pdf",
+        "pptx",
+        "tiff",
+        "xlsx",
+        "zip"
+      ]
     },
     {
       "id": "group_plot_immu",
@@ -9467,7 +10053,7 @@
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
       ],
-      "verification": "not-validated",
+      "verification": "remote-validated",
       "integration_status": "integrated",
       "input": {
         "mode": "cloud",
@@ -9512,7 +10098,124 @@
         "attempts": 1,
         "sha256": "c8761acf85471cf72024ce3a30c457f109ba38aecc6d6c49d2d46772eed0906c"
       },
-      "category_title": "Interaction networks"
+      "category_title": "Interaction networks",
+      "verification_evidence": [
+        {
+          "run_id": "84698545-1ec0-4573-aa61-affc125cc8d8",
+          "source": {
+            "id": "cloud-options-20261118",
+            "sha256": "32cafd06f6542ebbcf9b7d2092242cc7dd5d3cab1357dda88d83720fd1700daf"
+          },
+          "completed_at": "2026-11-18T02:54:47.104Z",
+          "tool_identity": {
+            "module_id": "group_plot_immu",
+            "uuid": "b2112883-54eb-4c1c-8804-ee529341e8c7",
+            "route": "app1.group_plot_immu"
+          },
+          "versions": {
+            "skill": "0.3.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "cloud",
+          "output_formats": [
+            "pdf",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "2e28522b845f07b9e3c3f27a3cf050cae4a3ff5fbc3b34f0d2104327eb7207e7",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 149409,
+              "sha256": "bf5dfbdb9e751e1999d8a8b5c3cf45fb8a5be1c43b79861e2fa8efba7c1de06a"
+            },
+            {
+              "format": "pdf",
+              "bytes": 95341,
+              "sha256": "468bfcb5d1b6cbc95e5ec31bea498134fe40189808f9606ca3b481303313ec51"
+            },
+            {
+              "format": "tiff",
+              "bytes": 253134,
+              "sha256": "baa7733721cceb91df815b450d3dbb1a490324c5d683918532b8fecbe71df2ae"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 33895,
+              "sha256": "3397b5e23c2515cd16d9a14cf387ca382b478285beb568bd285ac08781e203a2"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 7306,
+              "sha256": "a846fec661907916dd36cd91a4bb037639b6b7eaa9e7f467e175d24f15f7eef8"
+            }
+          ]
+        },
+        {
+          "run_id": "f0a83d2a-1c7f-4b5b-98bf-d00dfb02064d",
+          "source": {
+            "id": "study-gene-immune-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T10:00:44.054Z",
+          "tool_identity": {
+            "module_id": "group_plot_immu",
+            "uuid": "b2112883-54eb-4c1c-8804-ee529341e8c7",
+            "route": "app1.group_plot_immu"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "cloud",
+          "output_formats": [
+            "pdf",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "a7e24cf993249fa7e25bca5b082d876e56e79bcc76f2f058ae0a84ba41713743",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 153156,
+              "sha256": "f658fca55e0554e15cc625da78b461a9670f8ff48b2654c3c40a6d4b4cba2189"
+            },
+            {
+              "format": "pdf",
+              "bytes": 97303,
+              "sha256": "a0dc8d732b2b6f1b20e763208fe6ef07d5df0c66826f96ad52da45f9095b8c76"
+            },
+            {
+              "format": "tiff",
+              "bytes": 262566,
+              "sha256": "5868e3a743d55f6cb112a2cbd92a801b2379e41ff0d21dd6d9e267462113be62"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 35139,
+              "sha256": "606e012b2b8e8939c09f5d2c783ba58a5eba80e1d77005b3dffaba137fb7103f"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 7310,
+              "sha256": "3f17df452559597ebab0d991ef5571330fa3fa456b2be03aeda512dd2828b3b6"
+            }
+          ]
+        }
+      ],
+      "verified_input_sources": [
+        "cloud"
+      ],
+      "observed_output_formats": [
+        "pdf",
+        "tiff",
+        "xlsx",
+        "zip"
+      ]
     },
     {
       "id": "group_plot_pan",
@@ -9589,7 +10292,7 @@
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
       ],
-      "verification": "not-validated",
+      "verification": "remote-validated",
       "integration_status": "integrated",
       "input": {
         "mode": "cloud",
@@ -9634,7 +10337,78 @@
         "attempts": 1,
         "sha256": "e21dba4bd6206ff754428b59f25e9f85fc2d07f6d0a2f59a0417675fdbed384e"
       },
-      "category_title": "Differential expression"
+      "category_title": "Differential expression",
+      "verification_evidence": [
+        {
+          "run_id": "50369278-31fc-4e5e-a0bf-40897c385297",
+          "source": {
+            "id": "study-expression-survival-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:04:56.947Z",
+          "tool_identity": {
+            "module_id": "group_plot_status",
+            "uuid": "e15e5cc4-e07d-454d-8df5-0b0517064f43",
+            "route": "app1.group_plot_status"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "cloud",
+          "output_formats": [
+            "pdf",
+            "pptx",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "b3075959040cc039cc6346beb66203983e0808366f5b2d5109c33ce22612d2a0",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 42736,
+              "sha256": "099568ecffe5f5ffdf238ff8084548a04e337ac168d3c1f8fb7cdfd82737b195"
+            },
+            {
+              "format": "pdf",
+              "bytes": 6118,
+              "sha256": "200e44dc084b698c44995ae4fa58a3705857822fbd9e95e946ccea6cd0674bba"
+            },
+            {
+              "format": "tiff",
+              "bytes": 47454,
+              "sha256": "37e1cd4fbf987b803d42a6e5a12172f8f3f25348c0bc9ebc5c2668021f954520"
+            },
+            {
+              "format": "pptx",
+              "bytes": 24917,
+              "sha256": "ad78bafbe69b622a5f760821268651bc4c12cc4aad67bd76f8ff08d3d9d6d0b2"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 23872,
+              "sha256": "9457bbf5ce51e6edd8a6143afeeee650bf523b965c5d01a4a6ccd8eba5b29c42"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 6743,
+              "sha256": "c9535a957b0d194fff155fcd0d7d69c8565f0530835344445c0cae228aceba00"
+            }
+          ]
+        }
+      ],
+      "verified_input_sources": [
+        "cloud"
+      ],
+      "observed_output_formats": [
+        "pdf",
+        "pptx",
+        "tiff",
+        "xlsx",
+        "zip"
+      ]
     },
     {
       "id": "gsea_analysis",
@@ -9705,7 +10479,93 @@
         "attempts": 1,
         "sha256": "184295e295080ad3e4875f724db40435343727d7d2e3f1682cd076c1c2a0ebe5"
       },
-      "category_title": "Functional enrichment"
+      "category_title": "Functional enrichment",
+      "verification_evidence": [
+        {
+          "run_id": "dcae43bc-481a-4451-8685-1af1b40e8963",
+          "source": {
+            "id": "study-rnaseq-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:37:01.584Z",
+          "tool_identity": {
+            "module_id": "gsea_analysis",
+            "uuid": "33221c1b-f1ab-4066-9d70-9c769522163d",
+            "route": "app3.gsea_analysis"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "local-file",
+          "output_formats": [
+            "docx",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "50838ee298bbde35dd9b6d05451378d77bf22d136e469f694089529ae94f9f04",
+          "artifacts": [
+            {
+              "format": "xlsx",
+              "bytes": 14841,
+              "sha256": "53472447b8c9eaf9c752dfff3e7c40a8d7cc1bfa105e4cb7191fcb0bf5d0f0ce"
+            },
+            {
+              "format": "docx",
+              "bytes": 14625,
+              "sha256": "33655a5d4c2247b078e81f35e662bf5eef5fbfdc0375e729a9f745f7e441d2e7"
+            },
+            {
+              "format": "zip",
+              "bytes": 41433,
+              "sha256": "06eca1ac482cc0f28b15d205b9ba9fa9117206eb6199ca92d02d10eeb66c6494"
+            }
+          ]
+        },
+        {
+          "run_id": "f5729bcd-10dc-4916-9835-354678dca8a0",
+          "source": {
+            "id": "catalog-validation-20261116",
+            "sha256": "8d7075092aa211d983265dfda315b5adac0ffa35c627df10980610cb5929bd11"
+          },
+          "completed_at": "2026-11-16T10:36:33.892Z",
+          "tool_identity": {
+            "module_id": "gsea_analysis",
+            "uuid": "33221c1b-f1ab-4066-9d70-9c769522163d",
+            "route": "app3.gsea_analysis"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "demo",
+          "output_formats": [
+            "docx",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "e2ecc6de018d6bb88907e61fe796cb090a79aba3c7d562b08069827373fb0598",
+          "artifacts": [
+            {
+              "format": "xlsx",
+              "bytes": 99449,
+              "sha256": "3b0d8b27b86fc94dec0d2d32b75bb7f09e106c00a5bedbb484d437108164f10c"
+            },
+            {
+              "format": "docx",
+              "bytes": 14568,
+              "sha256": "8f1476a86eb591fb6840613aaafe02df94873edcc3f0ca90b058ce57ba196d69"
+            },
+            {
+              "format": "zip",
+              "bytes": 124951,
+              "sha256": "15c59ce50aa3f975a38775c3d0b491fc41cbe2a2fd130cd2034577c8f0428711"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "gsea_bar",
@@ -9837,7 +10697,51 @@
         "attempts": 1,
         "sha256": "7a8461f4eff56443f1a87b64fa7d805e33d9500ca1001d03ab668bc45a4fb9d8"
       },
-      "category_title": "Functional enrichment"
+      "category_title": "Functional enrichment",
+      "verification_evidence": [
+        {
+          "run_id": "2066cb89-7c8a-4fac-a372-e6070347027d",
+          "source": {
+            "id": "catalog-validation-20261116",
+            "sha256": "8d7075092aa211d983265dfda315b5adac0ffa35c627df10980610cb5929bd11"
+          },
+          "completed_at": "2026-11-16T10:44:48.723Z",
+          "tool_identity": {
+            "module_id": "gsea_customize",
+            "uuid": "9d41fdd8-d607-4f9b-98b6-61d142892cec",
+            "route": "app3.gsea_customize"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "named-local-files",
+          "output_formats": [
+            "docx",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "97b589fba4b7fa3c60a1a31e284530b66c90f717e890e814a10c7a919a52d109",
+          "artifacts": [
+            {
+              "format": "xlsx",
+              "bytes": 10799,
+              "sha256": "c3836d646af413dc7c4d610015fb12d79f4329fc1bcaf922379a2cbc1f88ac7d"
+            },
+            {
+              "format": "docx",
+              "bytes": 14945,
+              "sha256": "676f8a2c06ae778b1e981c44f9f07cf0d30520785143c02c96045be8b17bc129"
+            },
+            {
+              "format": "zip",
+              "bytes": 36801,
+              "sha256": "9a1ccdf418d484105b5c82c8bc1bb77e0fdc140f1eee90cfd3893f70b767a967"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "gsea_emapplot",
@@ -10003,7 +10907,117 @@
         "attempts": 1,
         "sha256": "ae76937104bf8353041e1772fa2ab297512c40a8a3e0b7b53f013ffa81ddbb2e"
       },
-      "category_title": "Functional enrichment"
+      "category_title": "Functional enrichment",
+      "verification_evidence": [
+        {
+          "run_id": "02b39e1c-0886-4dab-a5a5-7e25d5dc3cb5",
+          "source": {
+            "id": "study-rnaseq-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:38:10.049Z",
+          "tool_identity": {
+            "module_id": "gsea_plot",
+            "uuid": "137a8f86-95cb-4f5d-8cc8-7ac2f7c540b5",
+            "route": "app3.gsea_plot"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "saved-record",
+          "output_formats": [
+            "docx",
+            "pdf",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "46075e7186b6cc52b88ad3245a7dad9f1f60fdecd31d74aa7055592837aec126",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 126679,
+              "sha256": "fe5454760ba5f6a805e90c4377c383b3387d910b8dd40f043705ee5e40057816"
+            },
+            {
+              "format": "pdf",
+              "bytes": 254386,
+              "sha256": "1f8893b620ce168de5635f9e7763b3e00a703053fa515d9ddd3c049d03c44daa"
+            },
+            {
+              "format": "tiff",
+              "bytes": 287904,
+              "sha256": "0344838634422cdc719b9c54886ac25e95b1f7f632950127ae590008371c4975"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 8637,
+              "sha256": "9cf99f2e69c5eebeae78aed3b26c0a169e106f45e0ad98b101bfbb699bad4ae6"
+            },
+            {
+              "format": "docx",
+              "bytes": 14249,
+              "sha256": "36e448533d3103456f82563eefd7ce7190dc6e26297736cb2add90b62626150c"
+            }
+          ]
+        },
+        {
+          "run_id": "aab796f6-6d7f-4871-a9b5-60830c654f4f",
+          "source": {
+            "id": "catalog-validation-20261116",
+            "sha256": "8d7075092aa211d983265dfda315b5adac0ffa35c627df10980610cb5929bd11"
+          },
+          "completed_at": "2026-11-16T10:37:50.518Z",
+          "tool_identity": {
+            "module_id": "gsea_plot",
+            "uuid": "137a8f86-95cb-4f5d-8cc8-7ac2f7c540b5",
+            "route": "app3.gsea_plot"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "saved-record",
+          "output_formats": [
+            "docx",
+            "pdf",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "554e4b8f89e90d483da5f61c349398695f452f2bcbc75cfd871c40f33336f253",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 71281,
+              "sha256": "2f026d4650409afc052a49b91f4b89c9745fdd06b29bda969491de63af6ebdc2"
+            },
+            {
+              "format": "pdf",
+              "bytes": 94247,
+              "sha256": "034119121da7c5737e3f36791cd9ee6785be4374d30cab387c637ca3fc29450d"
+            },
+            {
+              "format": "tiff",
+              "bytes": 150244,
+              "sha256": "00210ccae0c4f4faa5207cd0a009abff23ea19c969583fbbb6090a300ff6b7a6"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 6965,
+              "sha256": "b7493680ebb24a494353ca098d0a03b751ee754f50ae0a633aa9428868fe313f"
+            },
+            {
+              "format": "docx",
+              "bytes": 13637,
+              "sha256": "013c101bf30ab71c2cb76ab17e90a5609774888d963f5124a849caab3b8dd0ef"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "gsea_plot2",
@@ -10065,6 +11079,62 @@
         "tiff",
         "xlsx",
         "docx"
+      ],
+      "verification_evidence": [
+        {
+          "run_id": "c65ae351-5f34-4795-8f2e-08d5c2d2311f",
+          "source": {
+            "id": "catalog-validation-20261116",
+            "sha256": "8d7075092aa211d983265dfda315b5adac0ffa35c627df10980610cb5929bd11"
+          },
+          "completed_at": "2026-11-16T10:38:29.778Z",
+          "tool_identity": {
+            "module_id": "gsea_plot2",
+            "uuid": "9c4a691c-83ff-4129-a456-eacce83b0b97",
+            "route": "app3.gsea_plot2"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "saved-record",
+          "output_formats": [
+            "docx",
+            "pdf",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "08c4a8e94b1e4f385ffa5211265c9edfa28f98ce401db8c33b452855cfaf7145",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 73351,
+              "sha256": "21741a53ea979ea95da4c6c98a7ae8008c9a411f0db17e11204a6f044630fb9e"
+            },
+            {
+              "format": "pdf",
+              "bytes": 92203,
+              "sha256": "f7cba2a1f78406bb7a0928b8a7058162775c53601f25f1d442520685ffd48d60"
+            },
+            {
+              "format": "tiff",
+              "bytes": 321984,
+              "sha256": "37fefadb050a8f85055f93eca82f9d4c8924bd4a0210eb2a0282d736ddcb7189"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 6965,
+              "sha256": "6352ca8b4f74dda489caa97253de71ab0401d656b49fc5efb79924f6c7a6c282"
+            },
+            {
+              "format": "docx",
+              "bytes": 13636,
+              "sha256": "6e18190cd251abc37bd13432200ed6235e4cbdd3602b380c72bfa97b0a24955b"
+            }
+          ]
+        }
       ]
     },
     {
@@ -10545,7 +11615,7 @@
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
       ],
-      "verification": "not-validated",
+      "verification": "remote-validated",
       "integration_status": "integrated",
       "input": {
         "mode": "cloud",
@@ -10581,7 +11651,78 @@
         "attempts": 1,
         "sha256": "da4bf0649c34c0efc8690ea6485d05dd47116bbff77c20a409ba02ddb77e2a77"
       },
-      "category_title": "Interaction networks"
+      "category_title": "Interaction networks",
+      "verification_evidence": [
+        {
+          "run_id": "27c81398-35ba-47aa-995d-b3955db11b48",
+          "source": {
+            "id": "study-gene-immune-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:57:00.731Z",
+          "tool_identity": {
+            "module_id": "heatmap_cor_gene_immu",
+            "uuid": "9b8b32f4-04f0-4059-9633-30c02eeacfc0",
+            "route": "app1.heatmap_cor_gene_immu"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "cloud",
+          "output_formats": [
+            "pdf",
+            "pptx",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "ef3ac827746330b83490e8ef12f0d1dda369a5bc0fd1dd281562d230fb4e1c03",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 62637,
+              "sha256": "196e66b1e11dc93e0a7174cd13f72c85601626c34643af454ad0f8d35f32eced"
+            },
+            {
+              "format": "pdf",
+              "bytes": 7447,
+              "sha256": "88427a9d90989e935d865c2e7da73384bebddbac3eec78fa4cfb7bf423f20dde"
+            },
+            {
+              "format": "tiff",
+              "bytes": 686158,
+              "sha256": "2de36203bbf60b67b39d6edcd5d521dec6bc543a4d2179f3536554c8e91bdc73"
+            },
+            {
+              "format": "pptx",
+              "bytes": 26270,
+              "sha256": "0efcf25e9dd8dfe57b4f9b518466760442840224c0f098e2d20a0002a719f23b"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 172489,
+              "sha256": "a0b19aec2bf34947aeae291a615debfebadaa434b29d6fd34522fc737e0fc9e2"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 9148,
+              "sha256": "ae3b72fbfe7084246b778b246228f63c6e4706cf1ceb31cd54110b43b5c1f21d"
+            }
+          ]
+        }
+      ],
+      "verified_input_sources": [
+        "cloud"
+      ],
+      "observed_output_formats": [
+        "pdf",
+        "pptx",
+        "tiff",
+        "xlsx",
+        "zip"
+      ]
     },
     {
       "id": "heatmap_cor_gene_immu_pan",
@@ -12926,6 +14067,136 @@
         "tiff",
         "pptx",
         "xlsx"
+      ],
+      "verification_evidence": [
+        {
+          "run_id": "306d892c-9797-4603-90a6-2b0703ffadb2",
+          "source": {
+            "id": "catalog-validation-20261116",
+            "sha256": "8d7075092aa211d983265dfda315b5adac0ffa35c627df10980610cb5929bd11"
+          },
+          "completed_at": "2026-11-16T11:02:23.751Z",
+          "tool_identity": {
+            "module_id": "km_plot_gene",
+            "uuid": "fc4754b7-d0fa-44af-9b0d-fa4e3fe1b7b3",
+            "route": "app2.km_plot_gene"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "cloud",
+          "output_formats": [
+            "pdf",
+            "pptx",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "7b668cf9ecb8aa7246f5bd1ba19caef36253bc74e3aa8081e8745c590dadd346",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 56478,
+              "sha256": "4c140eea434c79f5e154b1020a20ceb8222827dc3fb1a2fc36953e8d3d8d6038"
+            },
+            {
+              "format": "pdf",
+              "bytes": 7908,
+              "sha256": "fe4e4f1e709cbe28c476aeac942eb62dfd7a32975013216a1d39b32e3ca4dbd4"
+            },
+            {
+              "format": "tiff",
+              "bytes": 75652,
+              "sha256": "57a660e4118d1deb2166dc5cbf349345b82adeef34037c1243085d96b717d24e"
+            },
+            {
+              "format": "pptx",
+              "bytes": 26959,
+              "sha256": "80d27ae293297f0470ba7aba5507632dd3f842adb16f4c3a37773feb5a2a9dfe"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 9424,
+              "sha256": "1fcba8db302a7cbf797dbe2f905e98fbc22da99c9d4d43c02e224493bf1ff6a2"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 8676,
+              "sha256": "0b87c360097f5642532877323aa1c36954e8dfa6b24f1a33ea1b86f23ae23da5"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 9809,
+              "sha256": "5d1e284867c5a0b5eb345123410abe186ba1e4ab650dc088ff0a517cd1047ff6"
+            }
+          ]
+        },
+        {
+          "run_id": "9231ad4b-fb91-4623-ac22-93d259bce173",
+          "source": {
+            "id": "study-expression-survival-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:08:36.387Z",
+          "tool_identity": {
+            "module_id": "km_plot_gene",
+            "uuid": "fc4754b7-d0fa-44af-9b0d-fa4e3fe1b7b3",
+            "route": "app2.km_plot_gene"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "cloud",
+          "output_formats": [
+            "pdf",
+            "pptx",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "96130e606ed496fe7cc1b8e5fe9832189369e5a369a35099f661cd7102d39927",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 63546,
+              "sha256": "cda2c667ac6b857043e15847841435014918cceb456cdb7d5bcff05febb193ac"
+            },
+            {
+              "format": "pdf",
+              "bytes": 10812,
+              "sha256": "cce866790e1c2eee569aa8587b124e6fdf71da6decffc496e9377abb9c8a386d"
+            },
+            {
+              "format": "tiff",
+              "bytes": 84164,
+              "sha256": "752554ea813cb573ffb11b10553dc2a6981f8b3f09eb3228985cf9f667f15951"
+            },
+            {
+              "format": "pptx",
+              "bytes": 35837,
+              "sha256": "71e7ff98a056c14aa93f1e6a8ac8857e9046657b0d433cd72e51fed21ddb69c1"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 25143,
+              "sha256": "2a3b80186379429f4f7b6c00ddb9513944c4dfa63f1594ee87d56850845504e9"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 21105,
+              "sha256": "5307bce90ded64cf5872f4b84792ef7011db8fe68c231b2a8416ab13e10b6343"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 20562,
+              "sha256": "f7845cfd13945f36145d4c48ea43c48afda1a937c4b197df412755f152e782bd"
+            }
+          ]
+        }
       ]
     },
     {
@@ -20508,7 +21779,7 @@
         "service-returned-figure-and-data-files",
         "skill-side-run-record"
       ],
-      "verification": "not-validated",
+      "verification": "remote-validated",
       "integration_status": "integrated",
       "input": {
         "mode": "upload",
@@ -20562,7 +21833,64 @@
         "attempts": 1,
         "sha256": "09076c42d1ae033feef9103868509f97a5f47ce69b76cf9630f9d4119c4583f4"
       },
-      "category_title": "Differential expression"
+      "category_title": "Differential expression",
+      "verification_evidence": [
+        {
+          "run_id": "68440812-ae21-44fb-8df3-c7fe57864b73",
+          "source": {
+            "id": "study-rnaseq-20261117",
+            "sha256": "550b74d1348166cb372732b9bda95039a46b4dad64f2a6633c9cd11db0fd9233"
+          },
+          "completed_at": "2026-11-17T09:21:16.913Z",
+          "tool_identity": {
+            "module_id": "rnaseq_diff",
+            "uuid": "de496c80-310d-454b-be68-97580ce44abc",
+            "route": "app1.rnaseq_diff"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "named-local-files",
+          "output_formats": [
+            "csv",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "9fff2a7ef90b35e750bdf3dc6a0e20b4ad866878a4373bf595d5a705f6a468ed",
+          "artifacts": [
+            {
+              "format": "xlsx",
+              "bytes": 3627252,
+              "sha256": "be2bfe7cf63d1e2bd6b2b5947bc7df29342d49fe984f8f8b45b3d95fbd56fcdf"
+            },
+            {
+              "format": "csv",
+              "bytes": 9655447,
+              "sha256": "b914f2a21c6fa83a64243f13d8d4d27def5f4936df5339e5476a959e4a29d79e"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 6573,
+              "sha256": "37696ad263871772c96ea2af27b890e3f701ec3ebfc71d2247aabe60ff81d35a"
+            },
+            {
+              "format": "zip",
+              "bytes": 4807055,
+              "sha256": "d4cf7bbf9f859c741e6f3215d422ecb27c38ad63dd6116e395fa7cf680510428"
+            }
+          ]
+        }
+      ],
+      "verified_input_sources": [
+        "named-local-files"
+      ],
+      "observed_output_formats": [
+        "csv",
+        "xlsx",
+        "zip"
+      ]
     },
     {
       "id": "roc_curve",
@@ -23072,7 +24400,57 @@
         "attempts": 1,
         "sha256": "c4eb05534cf5d5b85e80ffdbec7bb8a99245b7017429f35ef3d67b2a43341ae8"
       },
-      "category_title": "Basic visualization"
+      "category_title": "Basic visualization",
+      "verification_evidence": [
+        {
+          "run_id": "3972b04c-7b04-408f-99f0-c7be5e72773d",
+          "source": {
+            "id": "catalog-validation-20261116",
+            "sha256": "8d7075092aa211d983265dfda315b5adac0ffa35c627df10980610cb5929bd11"
+          },
+          "completed_at": "2026-11-16T10:48:21.818Z",
+          "tool_identity": {
+            "module_id": "violin_flat",
+            "uuid": "31211d34-79a6-425f-81b6-1ce955336a5b",
+            "route": "app1.violin_flat"
+          },
+          "versions": {
+            "skill": "0.2.0",
+            "cli": "0.1.42",
+            "module": null
+          },
+          "input_source": "local-file",
+          "output_formats": [
+            "pdf",
+            "tiff",
+            "xlsx",
+            "zip"
+          ],
+          "record_sha256": "a73e7e794f0fd7118a57bcfdae6d2dad03cf459dfad4b5e5f43cddf3f296450e",
+          "artifacts": [
+            {
+              "format": "zip",
+              "bytes": 44421,
+              "sha256": "1ad6565b28761d1519e1c3ea8f30755b6e55526ef3b2fc24e9e188de693b9a95"
+            },
+            {
+              "format": "pdf",
+              "bytes": 15574,
+              "sha256": "708dce31aa0ca7ea606d8c126e71476e4e0e69529def361c516e5a73bc3270d6"
+            },
+            {
+              "format": "tiff",
+              "bytes": 50388,
+              "sha256": "40316cb61fcc960f0e092298ba3505a944f386fbf72719579ffb7d0582df8e01"
+            },
+            {
+              "format": "xlsx",
+              "bytes": 6623,
+              "sha256": "3656dbf574507043a6f7c5615be97d1fa8ab54705f59e44e975aed383716827c"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "violin_flat_pair",

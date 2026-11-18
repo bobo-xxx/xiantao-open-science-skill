@@ -1,0 +1,64 @@
+--- a/_execution/run-studies.mjs
++++ b/_execution/run-studies.mjs
+@@ -4,0 +5 @@
++import { pathToFileURL } from 'node:url';
+@@ -6,0 +8,2 @@
++const helperPath = process.env.XIANTAO_STUDY_HELPER || path.resolve(packageRoot, '..', '..', 'xiantao-open-science-sandbox', 'scripts', 'study-recovery.cjs');
++const { default: studyRecovery } = await import(pathToFileURL(helperPath).href);
+@@ -163,3 +165,0 @@
+-  entry.status = run.status;
+-  entry.sessionStatus = session.status;
+-  await writeJson('state.json', state);
+@@ -213,20 +213,17 @@
+-async function continueCase(caseNumber, promptFile) {
+-  const state = await readState();
+-  const entry = Object.values(state.cases).find(item => item.caseId.startsWith(`${caseNumber}-`));
+-  if (!entry) throw new Error('This case has not been started.');
+-  const previous = await client.getRun(entry.runId);
+-  if (previous.status === 'running') throw new Error('The current turn is still running.');
+-  const prompt = await fs.readFile(promptFile, 'utf8');
+-  const digest = createHash('sha256').update(prompt).digest('hex');
+-  const run = await client.startRun({
+-    project: state.projectId,
+-    sessionId: entry.sessionId,
+-    cwd: entry.cwd,
+-    prompt,
+-    skillIds: ['imported-xiantao'],
+-  }, { idempotencyKey: `xiantao-study-followup-${entry.caseId}-${digest}` });
+-  entry.previousRuns = [...(entry.previousRuns || []), entry.runId];
+-  entry.runId = run.id;
+-  entry.status = run.status;
+-  await writeJson('state.json', state);
+-  console.log(JSON.stringify({ caseId: entry.caseId, runId: run.id, sessionId: run.sessionId, status: run.status }));
++async function recoveryController() {
++  const validationPath = path.resolve(path.dirname(helperPath), '..', '.sandbox', 'category-navigation-fix', 'navigation-fix.json');
++  const validation = JSON.parse(await fs.readFile(validationPath, 'utf8'));
++  return studyRecovery.createStudyRecovery({
++    client,
++    configRoot: path.join(process.env.USERPROFILE, '.open-science'),
++    runtimeRoot: validation.scenarios.cloud.runtimeRoot,
++    executionRoot,
++    readState,
++    writeState: state => writeJson('state.json', state),
++  });
++}
++
++async function continueCase(caseNumber, promptFile, args = []) {
++  const recovery = await recoveryController();
++  const run = await recovery.continueCase(caseNumber, promptFile, studyRecovery.parseContinuationOptions(args));
++  console.log(JSON.stringify({ runId: run.id, sessionId: run.sessionId, status: run.status }));
+@@ -258,7 +255,4 @@
+-  const state = await readState();
+-  const entry = Object.values(state.cases).find(item => item.caseId.startsWith(`${caseNumber}-`));
+-  if (!entry) throw new Error('This case has not been started.');
+-  const run = await client.cancelRun(entry.runId);
+-  entry.status = run.status;
+-  await writeJson('state.json', state);
+-  console.log(JSON.stringify({ caseId: entry.caseId, runId: run.id, status: run.status }));
++  const recovery = await recoveryController();
++  const result = await recovery.cancelCaseTurn(caseNumber);
++  console.log(JSON.stringify({ runId: result.run.id, status: result.run.status,
++    nativeRunCount: result.recovery.runs.length, recoveryFile: result.recoveryFile }));
+@@ -357 +351 @@
+-  else if (action === 'continue') await continueCase(process.argv[3], process.argv[4]);
++  else if (action === 'continue') await continueCase(process.argv[3], process.argv[4], process.argv.slice(5));

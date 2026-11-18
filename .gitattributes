@@ -1,2 +1,5 @@
 # Skill resources are hashed and distributed byte-for-byte.
 skills/xiantao/** -text
+
+# The external controller uses LF, including the lines matched by this patch.
+scripts/study-controller-integration.patch text eol=lf

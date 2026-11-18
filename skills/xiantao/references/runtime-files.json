@@ -22,18 +22,18 @@
     },
     {
       "path": "references/adapted-tools.json",
-      "bytes": 664282,
-      "sha256": "9b8837f89c7eb5ab9eeebf332a062bd7c4ae949e935b91256a9708b728d5c352"
+      "bytes": 709485,
+      "sha256": "95b2f6909ed1a42890ae1b2b88f9283f8e0fb7dc379913a4b95fcd3fdbbf8e83"
     },
     {
       "path": "scripts/adapter.cjs",
-      "bytes": 77803,
-      "sha256": "33b55b6040861efada85e4c4b6caa130b268d1d30575137a583ba0eccc59d6ac"
+      "bytes": 86309,
+      "sha256": "5dc080a83358627fad248b850f41959dff72de9dd61f327b1eebc9d133621ab2"
     },
     {
       "path": "scripts/catalog.cjs",
-      "bytes": 7270,
-      "sha256": "9bc5d6e92fea6ded405250157528e21353225382ba73a89831bdb77c1f3f40e9"
+      "bytes": 7446,
+      "sha256": "5afa5809ef7e03c5be9845607c4737526e4cfe91f3b9e258746d61fe960659c0"
     },
     {
       "path": "scripts/runtime.cjs",

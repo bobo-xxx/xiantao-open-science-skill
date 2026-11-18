@@ -178,11 +178,14 @@ test('inventory resumes cached metadata and explicit refresh queries the current
 
 test('same tool identity and legacy metadata preserve real verification without mutating the source', () => {
   const previous = { id: 'group_plot', uuid: 'existing-uuid', route: 'app1.group_plot',
-    verification: 'remote-validated', verified_input_sources: ['local-file'], observed_output_formats: ['pdf'] };
+    verification: 'remote-validated', verified_input_sources: ['local-file'], observed_output_formats: ['pdf'],
+    verification_evidence: [{ run_id: 'previous-run', versions: { skill: '0.2.0', cli: '0.1.42', module: null } }] };
   const preserved = preserveToolMetadata(previous, { id: previous.id, uuid: previous.uuid, route: previous.route });
   assert.deepEqual(preserved, previous);
   preserved.verified_input_sources.push('demo');
+  preserved.verification_evidence[0].versions.skill = 'changed-copy';
   assert.deepEqual(previous.verified_input_sources, ['local-file']);
+  assert.equal(previous.verification_evidence[0].versions.skill, '0.2.0');
   const legacy = { id: 'group_plot', verification: 'remote-validated', verified_input_sources: ['local-file'] };
   assert.equal(preserveToolMetadata(legacy, { id: 'group_plot', uuid: 'newly-known-uuid', route: 'app1.group_plot' }).verification,
     'remote-validated');
@@ -191,6 +194,7 @@ test('same tool identity and legacy metadata preserve real verification without 
 test('changed menu identity resets current capabilities and retains the earlier verification identity', () => {
   const previous = { id: 'group_plot', uuid: 'old-uuid', route: 'app1.group_plot', integration_status: 'integrated',
     verification: 'remote-validated', verified_input_sources: ['local-file'], observed_output_formats: ['pdf'],
+    verification_evidence: [{ run_id: 'previous-run' }],
     input: { mode: 'upload', sources: ['local-file'], fields: ['main'] },
     schema_summary: { input_types: ['XTUpload'] }, schema_inspection: { status: 'available', sha256: 'previous-schema' } };
   for (const identity of [{ uuid: 'new-uuid', route: previous.route }, { uuid: previous.uuid, route: 'app2.group_plot' }]) {
@@ -199,6 +203,7 @@ test('changed menu identity resets current capabilities and retains the earlier 
     assert.equal(result.verification, 'not-validated');
     assert.deepEqual(result.verified_input_sources, []);
     assert.deepEqual(result.observed_output_formats, []);
+    assert.deepEqual(result.verification_evidence, []);
     assert.deepEqual(result.input.sources, []);
     assert.deepEqual(result.input.fields, []);
     assert.equal(result.input.mode, undefined);
@@ -208,11 +213,36 @@ test('changed menu identity resets current capabilities and retains the earlier 
     assert.equal(result.previous_verification.route, previous.route);
     assert.equal(result.previous_verification.verification, 'remote-validated');
     assert.deepEqual(result.previous_verification.observed_output_formats, ['pdf']);
+    assert.deepEqual(result.previous_verification.verification_evidence, [{ run_id: 'previous-run' }]);
     const changedAgain = preserveToolMetadata(result, { id: previous.id, uuid: 'another-uuid', route: 'app3.group_plot' });
     assert.equal(changedAgain.previous_verification.previous.verification, 'remote-validated');
   }
   assert.equal(previous.verification, 'remote-validated');
   assert.deepEqual(previous.input.fields, ['main']);
+});
+
+test('changing a module ID archives its earlier validation identity', () => {
+  const previous = { id: 'original', uuid: 'same-uuid', route: 'app1.original', verification: 'remote-validated',
+    verification_evidence: [{ run_id: 'previous-run' }] };
+  const result = preserveToolMetadata(previous, { id: 'replacement', uuid: previous.uuid, route: previous.route });
+  assert.equal(result.verification, 'not-validated');
+  assert.deepEqual(result.verification_evidence, []);
+  assert.equal(result.previous_verification.id, 'original');
+});
+
+test('inventory refresh retains evidence for the same identity and archives a replaced identity', async t => {
+  const directory = await cacheDirectory(t);
+  const previous = { id: 'group_plot', uuid: 'group_plot-uuid', route: 'app1.group_plot',
+    verification: 'remote-validated', verification_evidence: [{ run_id: 'accepted-run' }] };
+  const options = { menus: [menu('group_plot')], cacheDirectory: directory,
+    previousCatalog: { tools: [previous] }, inspect: async () => ({ args_data: [upload('main')] }) };
+  const unchanged = await collectToolCatalog(options);
+  assert.deepEqual(unchanged.tools[0].verification_evidence, previous.verification_evidence);
+  const replaced = await collectToolCatalog({ ...options,
+    menus: [menu('group_plot', { uuid: 'replacement-uuid' })], previousCatalog: unchanged });
+  assert.equal(replaced.tools[0].verification, 'not-validated');
+  assert.deepEqual(replaced.tools[0].verification_evidence, []);
+  assert.deepEqual(replaced.tools[0].previous_verification.verification_evidence, previous.verification_evidence);
 });
 
 test('inventory marks a replacement menu as integrated with its current schema and pending real validation', async t => {

@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "id": "catalog-validation-20261116",
+      "file": ".sandbox/full-catalog-validation/agent-acceptance-summary.json",
+      "run_ids": [
+        "306d892c-9797-4603-90a6-2b0703ffadb2",
+        "d2242a5d-16d1-4696-bfb6-9e03043825b1",
+        "aab796f6-6d7f-4871-a9b5-60830c654f4f",
+        "c65ae351-5f34-4795-8f2e-08d5c2d2311f",
+        "f5729bcd-10dc-4916-9835-354678dca8a0",
+        "2066cb89-7c8a-4fac-a372-e6070347027d",
+        "3972b04c-7b04-408f-99f0-c7be5e72773d"
+      ]
+    },
+    {
+      "id": "study-expression-survival-20261117",
+      "file": "../research/xiantao-case-studies-20261117/_execution/FINAL_VERIFICATION.json",
+      "case_id": "01-gene-expression-survival",
+      "run_ids": [
+        "50369278-31fc-4e5e-a0bf-40897c385297",
+        "29d01cb8-511a-431e-894d-b3de652ecb45",
+        "9231ad4b-fb91-4623-ac22-93d259bce173"
+      ]
+    },
+    {
+      "id": "study-rnaseq-20261117",
+      "file": "../research/xiantao-case-studies-20261117/_execution/FINAL_VERIFICATION.json",
+      "case_id": "02-rnaseq",
+      "run_ids": [
+        "68440812-ae21-44fb-8df3-c7fe57864b73",
+        "65ac850c-b0cf-4c71-ad2b-5cb2991e9e2f",
+        "cd1bf889-fe35-456a-900e-dc601af102e6",
+        "ea917f51-3c77-49d0-a640-878974d4d766",
+        "dcae43bc-481a-4451-8685-1af1b40e8963",
+        "02b39e1c-0886-4dab-a5a5-7e25d5dc3cb5",
+        "b497218d-b1c7-4373-8647-43c035379575"
+      ]
+    },
+    {
+      "id": "study-gene-immune-20261117",
+      "file": "../research/xiantao-case-studies-20261117/_execution/FINAL_VERIFICATION.json",
+      "case_id": "03-gene-immune",
+      "run_ids": [
+        "62c74b08-3232-4615-bdba-cc6a3991ed00",
+        "f0a83d2a-1c7f-4b5b-98bf-d00dfb02064d",
+        "27c81398-35ba-47aa-995d-b3955db11b48"
+      ]
+    },
+    {
+      "id": "study-clinical-survival-20261117",
+      "file": "../research/xiantao-case-studies-20261117/_execution/FINAL_VERIFICATION.json",
+      "case_id": "04-clinical-survival",
+      "run_ids": [
+        "8840cfe8-3d74-4ebe-937e-219d294f38b6",
+        "ca7016ff-e2a4-4303-9fca-bfbc04006faf",
+        "b7362b51-5bfc-412c-95c6-e16df2d84afb"
+      ]
+    },
+    {
+      "id": "cloud-options-20261118",
+      "file": ".sandbox/cloud-options-20261118/acceptance-summary.json",
+      "run_ids": [
+        "84698545-1ec0-4573-aa61-affc125cc8d8"
+      ]
+    }
+  ]
+}
