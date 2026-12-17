@@ -61,6 +61,10 @@ Attach a two-column table of gene identifiers and ranking scores, such as log₂
 
 > Run gene set enrichment analysis (GSEA) with Xiantao. Confirm the organism and gene set collection with me first. Save the result and show the leading pathways with their normalized enrichment scores and adjusted p-values. Let me choose one to plot.
 
+We selected **Cell Cycle Checkpoints** from a saved Xiantao example analysis. Genes in this Reactome pathway clustered near the top of the ranked list (NES = 3.044, adjusted *P* < 0.001).
+
+<img src="docs/images/xiantao-gsea.png" width="620" alt="GSEA plot for Reactome Cell Cycle Checkpoints. The enrichment curve peaks near rank 1,900, with most gene hits toward the left.">
+
 To plot a second pathway, ask the agent to reuse the saved analysis record.
 
 ## Coverage and recovery
