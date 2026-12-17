@@ -1,119 +1,70 @@
-# 仙桃 AIPOCH Open-Science Skill
+# Xiantao for AIPOCH Open-Science
 
-该项目开发面向 AIPOCH Open-Science Skill 市场的仙桃分析 Skill，采用内置工具目录与在线动态参数。2026-11-16 的菜单扫描包含 402 项，经复核应分为 12 个导航节点和 390 个分析模块。其中 389 个模块可由现有 CLI 输入接口表达，覆盖基础绘图、表达差异、功能富集、交互网络和临床分析等场景。输入支持命名本地文件、服务示例、已保存分析记录及云端数据，输出为服务实际返回的图形、数据文件、文本结果和技能侧运行记录。Agent 从分析请求开始明确目标、选择工具、询问参数并持续完成交付。
+English · [简体中文](README.zh-CN.md) · [Download v0.4.0](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/tag/v0.4.0)
 
-## 当前状态
+Describe a bioinformatics analysis in Open-Science, attach a table or choose a cloud dataset, and get figures, data files and a run record back in the same conversation. This independently developed Skill connects Open-Science to Xiantao Academic using your Xiantao account.
 
-- 已完成 389 个工具的输入与调用路径接入，其中上传型 302 个、云端数据型 42 个、历史记录型 45 个。目录分别记录接入和实际执行验证状态，依赖固定为 `@helixlife-ai/xiantao@0.1.42`。
-- 390 个分析模块中有 389 个已接入，服务标为占位的 `gds_diff` 暂不可用。另有 12 个 `category_*` 导航节点。
-- 17 个已接入模块有真实服务调用和产物交付证据，372 个待逐项实测。验证按模块计数，证据包括单模块测试和四个多模块研究案例。[工具清单](skills/xiantao/references/adapted-tools.json)
-- [仙桃 skill](skills/xiantao/SKILL.md) 和 [工作流说明](skills/xiantao/references/workflow.md) 规定计划、确认、上传、执行、恢复和产物交付。
-- 仙桃 `status` 已返回 `authorized=true`，`inspect` 已成功。[合成测试文件](skills/xiantao/assets/synthetic.xlsx) 含两组共 24 行人工数据，`group`／`value` 符合当前 schema 的首列分类、第二列数值布局。
-- 当前版本为 Skill 0.4.0。开发沙盒使用 `personal-xiantao`，常用 Open-Science 使用原生 ZIP 导入的 `imported-xiantao`。包摘要、回归和会话证据见[验收记录](docs/VALIDATION.md)。
-- 后续开发顺序、阶段状态和完成条件见 [开发路线图](docs/ROADMAP.md)。
-- Open-Science Agent 与 DeepSeek 的沙盒配置及 onboarding 已完成，`doctor.ready=true`，Main model 已设为 `deepseek-flash`。真实 Flash Agent 已通过账号、工具参数检查及宿主记录交付测试。
-- 合成数据任务已完成，PDF、TIFF 和脱敏运行记录已发布到 AIPOCH Open-Science，宿主文件摘要及产物来源核验通过。
+> Use Xiantao to compare Control and Treatment in the attached workbook. Make a raincloud plot with individual observations. Show me the plan and wait for confirmation before uploading.
 
-开发与验收围绕现有仙桃 CLI 接口，覆盖工具发现、输入处理、参数交互、执行、恢复和结果交付。上传与下载沿用仙桃 CLI 0.1.42 的原有行为，使用服务返回的下载链接。运行记录保存实际取得的元数据，以及技能侧生成的输入摘要、参数、任务关联和产物信息。
+[Try the sample workbook](skills/xiantao/assets/synthetic.xlsx) · [View the full plot](docs/images/open-science-raincloud.jpg)
 
-## 标准 Skill 交付
+![Open-Science generated files and the PDF preview of a two-group raincloud plot](docs/images/open-science-raincloud.gif)
 
-发布内容位于 `skills/xiantao/`，包含 `SKILL.md`、脚本、参考资料、示例资源、MIT 许可证和所需的精简 CLI/XLSX 运行资源。市场安装后，Agent 通过 `host.skills.read` 读取随包文件，在 Notebook 工作目录中准备运行资源，再调用适配器。用户通过仙桃原生登录流程授权账号。
+## Install on Windows
 
-```powershell
-node scripts/package-skill.cjs
-```
+Start with a working Open-Science conversation and a Xiantao account. Download the packages from [GitHub Releases](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/tag/v0.4.0). Access currently requires permission to read this repository.
 
-构建产物为 `dist/xiantao.zip`，校验结果为 `dist/xiantao-validation.json`。市场投稿的源仓库、固定提交、许可证证据与审核流程见[市场交付说明](docs/MARKETPLACE.md)。
+| Package | What to do |
+| --- | --- |
+| [xiantao.zip](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/download/v0.4.0/xiantao.zip) | Import this ZIP directly in Open-Science’s Skills manager. Check that **Xiantao** appears. |
+| [xiantao-connector.zip](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/download/v0.4.0/xiantao-connector.zip) | Optional. Set up the local connector once to reuse your sign-in across conversations. |
 
-## 工具目录与动态参数
+**For a single session**, start a new conversation and ask the agent to use the session’s local sign-in.
 
-`catalog` 使用随 Skill 分发的工具索引，可按 `query`、`category`、`input_mode`、`integration_status` 和 `verification` 筛选，并支持 `offset`、`limit` 分页。选择工具后，通过 `inspect` 在线取得当前字段、默认值及输入要求。`cloud` 查询实际云端数据候选，`specific_search` 根据已准备运行的输入查询基因或临床变量等动态选项。
+> Use the Xiantao Skill with local authorization in this Notebook. Guide me through browser sign-in, then check my authorization status.
 
-`catalog({ refresh: true })` 刷新当前账号的菜单，新发现条目在取得有效参数后更新接入状态。工具 UUID 或路由变化后重新核查能力，原有验证保存在历史记录中。完整目录和参数核查由开发构建命令执行，结果缓存于本地 `.sandbox/catalog-inventory/`。
+**For repeated use**, install Node.js 22.13 or later and extract the connector to a folder you can keep. With Open-Science running, open a terminal in the extracted `xiantao-connector` directory and run
 
 ```powershell
-node scripts/refresh-tool-catalog.cjs
-node scripts/refresh-tool-catalog.cjs --refresh
+node connector/setup.mjs
 ```
 
-首次命令复用已核对的参数缓存，`--refresh` 重新查询。两者均仅采集菜单和参数元数据。新工具使用 v3 运行状态，已有 v1/v2 运行继续按原版本恢复。
+Approve the request in your browser. Setup reports `authorized` on first sign-in or `reused` for an existing binding. In a new conversation, ask **“Use Xiantao to check my authorization status.”** Look for `authorized=true`. Each conversation has its own files and run history. [Connector setup and renewal](connector/README.md)
 
-## 开发沙盒的安装与启动
+## Make your first plot
 
-在 PowerShell 中进入项目。需要 Node.js 22.13 或更新版本，以及本机已安装的 Open-Science 1.2.1。启动器的 `doctor` 输出实际程序位置和版本，网络代理使用 `127.0.0.1:7890`。
+1. Attach [synthetic.xlsx](skills/xiantao/assets/synthetic.xlsx) to a conversation and paste the request above. The workbook contains 24 synthetic observations in two columns, `group` and `value`.
+2. Check the plan. You can keep the defaults, edit the main settings or ask for every available parameter. Try “Make the plot horizontal and keep the other defaults.”
+3. When ready, say “Upload the workbook and run this plan.” Open the PDF under **Generated** and check the final parameters in the run record.
 
-```powershell
-Set-Location 'E:/codex/xt/xiantao-open-science-sandbox'
-npm ci --cache .sandbox/npm-cache --no-audit --no-fund
-node scripts/sandbox.cjs doctor
-node scripts/sandbox.cjs init
-node scripts/sandbox.cjs install-skill
-node scripts/sandbox.cjs start
-```
+Xiantao processes analyses online. Running an upload-based tool sends the selected file to Xiantao. The example run returned a PDF, a TIFF, a summary workbook, a report ZIP and a run record. File formats vary by tool.
 
-启动结果包含分配到的端口、profile 和数据目录。当前项目的运行状态位于 `.sandbox/open-science/`。启动器复用已安装的 Node 运行时，后端位置以输出中的 `cliPath` 为准。个人授权与运行状态写入该项目的 sandbox，多位试用者分别使用自己的项目目录和账号。
+## Try another analysis
 
-本机测试实例已应用 Windows Reviewer 的 HTTP MCP 兼容修复，backend 副本位于 `.sandbox/reviewer-diagnosis/backend`。启动器读取 `.sandbox/open-science/backend-override.json`，核对原安装和副本摘要后使用该副本。审查复现与验收材料位于 `.sandbox/reviewer-diagnosis/`。
+### Compare immune scores in TCGA-LUAD
 
-首次在此 profile 配置模型时打开沙盒设置入口。
+> Use Xiantao to compare immune enrichment scores between high and low CXCL9 expression groups in TCGA-LUAD. Show me the available sample filters and preprocessing choices first. Check the final sample count against the output table.
 
-```powershell
-node scripts/sandbox.cjs model-setup
-```
+In the recorded run, removing duplicate samples left 516 patients, with 258 in each group. The chart shows ssGSEA scores for CD8 T cells, cytotoxic cells and T cells. [Validation details](docs/VALIDATION.md)
 
-`model-setup` 输出沙盒 URL，在 UI 中选择 Open-Science Agent 与 DeepSeek，填写 API key 后点击 `Test & continue`。`url` 可再次取得带访问凭据的本地链接，供本人打开。状态查询与停止命令如下。
+<img src="docs/images/open-science-cxcl9.jpg" width="480" alt="Open-Science PDF preview comparing three immune enrichment scores between low and high CXCL9 expression groups">
 
-```powershell
-node scripts/sandbox.cjs status
-node scripts/sandbox.cjs stop
-```
+### Plot a pathway from a saved GSEA result
 
-修改 skill 后再次运行 `install-skill`，将完整技能复制到该 sandbox 的 personal skills 目录。
+Attach a two-column table of gene identifiers and ranking scores, such as log₂ fold changes.
 
-## 仙桃账号登录
+> Run gene set enrichment analysis (GSEA) with Xiantao. Confirm the organism and gene set collection with me first. Save the result and show the leading pathways with their normalized enrichment scores and adjusted p-values. Let me choose one to plot.
 
-Open-Science 1.2.1 支持通过本地连接器绑定系统凭证。安装普通 Skill ZIP 后，解压连接器包到固定的本机目录，在该目录运行 `node connector/setup.mjs`。首次在浏览器完成仙桃授权后，程序会通过 Open-Science 保存凭证。以后新建会话可使用同一绑定，运行目录和分析记录仍各自独立。凭证过期时运行 `node connector/setup.mjs --reauthorize`。[连接器安装与续期](connector/README.md)
+To plot a second pathway, ask the agent to reuse the saved analysis record.
 
-```powershell
-node scripts/package-connector.cjs
-```
+## Coverage and recovery
 
-该命令生成 `dist/xiantao.zip` 和独立的 `dist/xiantao-connector.zip`。
+Version 0.4.0 is available for testing. The bundled catalog includes **389 integrated tools**, of which **17 have completed a live analysis with verified file delivery**. The other 372 await individual live testing. `gds_diff` is currently unavailable. The Skill looks up current inputs, defaults and parameter choices online. [Tool catalog](skills/xiantao/references/adapted-tools.json) · [Validation log](docs/VALIDATION.md)
 
-未配置连接器时，可在 Notebook 明确选择原生登录流程。执行 `doctor` 与 `status`，按返回的 `login` 链接授权，再检查 `status`。已有原生运行在原会话和运行目录里继续恢复。
+If a conversation stops after submission, reopen it and ask “Check my last Xiantao task and collect its results without resubmitting.” Include the `run_id` from the record if several tasks are in progress.
 
-从本地 PowerShell 检查同一适配器可使用以下命令。
+## Project resources
 
-```powershell
-node skills/xiantao/scripts/adapter.cjs doctor --json '{}'
-node skills/xiantao/scripts/adapter.cjs login --json '{}'
-node skills/xiantao/scripts/adapter.cjs status --json '{}'
-node skills/xiantao/scripts/adapter.cjs inspect --json '{"tool":"violin_flat"}'
-```
+[Workflow](skills/xiantao/references/workflow.md) · [Development](docs/DEVELOPMENT.md) · [Roadmap](docs/ROADMAP.md) · [Skill license (MIT)](skills/xiantao/LICENSE)
 
-## 一次绘图
-
-可在 sandbox 会话中提出以下请求，并提供本地文件绝对路径。
-
-> 使用仙桃 skill 分析 `E:/codex/xt/xiantao-open-science-sandbox/skills/xiantao/assets/synthetic.xlsx`。
-
-Agent 主动确认分析目标并引导默认、主要或详细参数的选择。Skill 通过真实 `repl_execute` 调用适配器，执行计划返回 `run_id` 与 `approval_digest`，按用户已有执行请求记录授权并上传。用户要求仅预览或等待确认时，停在对应阶段。若上传后取得的实际参数与计划有需要重新确认的变化，skill 会先展示变化。提交使用已准备的同一快照，后续沿已有 `run_id` 查询并收集产物。
-
-图与脱敏运行记录经 Open-Science 的真实 `write_artifact_file` 交付，来源指定 `localPath`，并关联实际生成文件的宿主 runId。完整动作参数见 [工作流说明](skills/xiantao/references/workflow.md)。
-
-GSEA 可从“使用仙桃 skill 对附件的基因排序表做 GSEA 分析，并根据分析结果绘图”开始。Agent 会明确物种、基因集及参数策略，分析完成后关联实际分析记录并选择通路。自定义基因集分析分别提供基因集矩阵和分子排序列表。仅要求分析时交付分析产物。
-
-## 验证
-
-```powershell
-npm test
-node scripts/create-fixture.cjs
-```
-
-`npm test` 验证本地实现的行为。fixture 生成脚本写入固定的人工观测并回读检查行数与数值类型。实际远端试用继续检查以下结果。
-
-- 上传后的输入校验通过，最终参数可回显并追溯到用户确认。
-- 成功提交后可恢复原任务并下载实际图文件，宿主显示对应产物。
-
-可共享运行记录使用脱敏版本。账号凭据保存在各自 sandbox，输入由对应用户选择并授权上传。
+Distribution starts with GitHub Releases. An Open-Science Marketplace submission is planned.
