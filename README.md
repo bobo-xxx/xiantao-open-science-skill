@@ -49,11 +49,11 @@ With the PDF open, ask “What do the dots, boxes and shaded curves show? Use th
 
 ### Compare immune scores in TCGA-LUAD
 
-> Use Xiantao to compare immune enrichment scores between high and low CXCL9 expression groups in TCGA-LUAD. Show me the available sample filters and preprocessing choices first. Check the final sample count against the output table.
+> Use Xiantao to compare ssGSEA scores for CD8 T cells, cytotoxic cells and T cells between low and high CXCL9 expression groups in TCGA-LUAD. Use STAR TPM with log2(value+1). Exclude normal samples, samples without clinical data and duplicate patients. Check the group sizes and report median scores. Plot the results on a 15 × 10 cm canvas with horizontal labels, Arial 9 pt and small translucent dots.
 
-In the recorded run, removing duplicate samples left 516 patients, with 258 in each group. The chart shows ssGSEA scores for CD8 T cells, cytotoxic cells and T cells. [Validation details](docs/VALIDATION.md)
+Each group included 258 of the 516 patients. Median scores were higher in the CXCL9-high group for all three cell types. The smallest difference was for CD8 T cells (0.636 vs. 0.626). [View the full plot](docs/images/xiantao-cxcl9.jpg) · [Validation details](docs/VALIDATION.md)
 
-<img src="docs/images/open-science-cxcl9.jpg" width="480" alt="Open-Science PDF preview comparing three immune enrichment scores between low and high CXCL9 expression groups">
+![Open-Science showing median ssGSEA scores alongside Xiantao box plots for the two CXCL9 groups in TCGA-LUAD](docs/images/open-science-cxcl9.jpg)
 
 ### Plot a pathway from a saved GSEA result
 

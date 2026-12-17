@@ -49,11 +49,11 @@ node connector/setup.mjs
 
 ### 比较 TCGA-LUAD 中的免疫富集评分
 
-> 用仙桃分析 TCGA-LUAD 肺腺癌队列，比较 CXCL9 高低表达组的免疫富集评分。先列出样本过滤和预处理选项，完成后根据输出表核对实际样本数。
+> 用仙桃比较 TCGA-LUAD 中 CXCL9 低表达组与高表达组的 CD8 T 细胞、细胞毒性细胞和 T 细胞 ssGSEA 评分。使用 STAR TPM 数据和 log2(value+1) 预处理，去除正常样本、缺少临床信息的样本和同一患者的重复样本。核对组别人数，报告各组中位数。用 15 × 10 cm 画布绘制箱线图，标签水平排列，使用 Arial 9 pt 和半透明小散点。
 
-这次实测去重后保留 516 名患者，高低表达组各 258 人。图中展示了 CD8 T 细胞、细胞毒性细胞和 T 细胞的 ssGSEA 评分。[查看验证记录](docs/VALIDATION.md)
+去重后共 516 名患者，两组各 258 人。CXCL9 高表达组的三项评分中位数均较高，其中 CD8 T 细胞的组间差异最小（高表达组 0.636，低表达组 0.626）。[查看大图](docs/images/xiantao-cxcl9.jpg) · [查看验证记录](docs/VALIDATION.md)
 
-<img src="docs/images/open-science-cxcl9.jpg" width="480" alt="Open-Science 中 CXCL9 高低表达组的三类免疫富集评分比较图">
+![Open-Science 英文会话中的 ssGSEA 评分中位数与仙桃生成的 TCGA-LUAD 分组箱线图](docs/images/open-science-cxcl9.jpg)
 
 ### 从已保存的 GSEA 结果中选择通路绘图
 
