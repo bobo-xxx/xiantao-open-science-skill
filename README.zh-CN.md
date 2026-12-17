@@ -4,11 +4,13 @@
 
 在 Open-Science 对话中描述分析目标，附上表格或选择云端数据集，就能在同一会话中收到图表、数据文件和运行记录。这是一个独立开发的适配项目，通过你的仙桃账号调用仙桃学术的在线分析服务。
 
-> 用仙桃画一张云雨图，比较附件里的 Control 和 Treatment 两组。保留每个样本的散点，先展示计划，等我确认后再上传。
+> 请用仙桃比较示例工作簿中的 Control 和 Treatment 两组。先帮我选择云雨图参数，上传前让我看看分析计划。
 
 [下载示例工作簿](skills/xiantao/assets/synthetic.xlsx) · [查看云雨图原始预览](docs/images/open-science-raincloud.jpg)
 
-![在 Open-Science 的结果列表中打开两组云雨图 PDF](docs/images/open-science-raincloud.gif)
+![Open-Science 英文会话中的分析请求、参数选择、上传确认、执行过程和云雨图预览](docs/images/open-science-raincloud.gif)
+
+动图按操作顺序展示同一次真实会话的截图，压缩了等待时间。Agent 在中间步骤报错后恢复执行，向仙桃提交了一次绘图任务，最终交付五个文件。
 
 ## 在 Windows 上安装
 
@@ -38,6 +40,10 @@ node connector/setup.mjs
 3. 确认后发送“按这个计划上传并绘图”。在 **Generated** 区域打开 PDF，查看运行记录中的实际参数。
 
 分析在仙桃云端执行。使用上传型工具时，所选文件会发送到仙桃。示例实测交付了 PDF、TIFF、统计汇总表、报告压缩包和运行记录。具体文件格式由工具决定。
+
+打开 PDF 后可以继续问“图上的散点、箱体和阴影曲线分别表示什么？请用已有汇总表比较两组数据”。这份示例中，Control 组中位数为 4.55，Treatment 组为 5.70。
+
+![Open-Science 完整界面，左侧为英文对话和两组统计量，右侧为仙桃云雨图](docs/images/open-science-session.jpg)
 
 ## 再试两个研究场景
 

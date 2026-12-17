@@ -4,11 +4,13 @@ English · [简体中文](README.zh-CN.md) · [Download v0.4.0](https://github.c
 
 Describe a bioinformatics analysis in Open-Science, attach a table or choose a cloud dataset, and get figures, data files and a run record back in the same conversation. This independently developed Skill connects Open-Science to Xiantao Academic using your Xiantao account.
 
-> Use Xiantao to compare Control and Treatment in the attached workbook. Make a raincloud plot with individual observations. Show me the plan and wait for confirmation before uploading.
+> Use Xiantao to compare Control and Treatment in the sample workbook. Help me choose the raincloud plot settings, then show me the plan before uploading.
 
 [Try the sample workbook](skills/xiantao/assets/synthetic.xlsx) · [View the full plot](docs/images/open-science-raincloud.jpg)
 
-![Open-Science generated files and the PDF preview of a two-group raincloud plot](docs/images/open-science-raincloud.gif)
+![English Open-Science session showing the request, parameter choices, upload approval, execution, and PDF preview](docs/images/open-science-raincloud.gif)
+
+This time-compressed walkthrough uses screenshots from one live session. The agent recovered from intermediate tool errors and delivered five files after one Xiantao submission.
 
 ## Install on Windows
 
@@ -38,6 +40,10 @@ Approve the request in your browser. Setup reports `authorized` on first sign-in
 3. When ready, say “Upload the workbook and run this plan.” Open the PDF under **Generated** and check the final parameters in the run record.
 
 Xiantao processes analyses online. Running an upload-based tool sends the selected file to Xiantao. The example run returned a PDF, a TIFF, a summary workbook, a report ZIP and a run record. File formats vary by tool.
+
+With the PDF open, ask “What do the dots, boxes and shaded curves show? Use the existing summary table to compare the two groups.” In this sample, the median is 4.55 for Control and 5.70 for Treatment.
+
+![Open-Science with the English explanation and group statistics on the left and the Xiantao raincloud plot on the right](docs/images/open-science-session.jpg)
 
 ## Try another analysis
 
