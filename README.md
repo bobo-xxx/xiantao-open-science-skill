@@ -10,7 +10,7 @@ Describe a bioinformatics analysis in Open-Science, attach a table or choose a c
 
 ![English Open-Science session showing the request, parameter choices, upload approval, execution, and PDF preview](docs/images/open-science-raincloud.gif)
 
-This time-compressed walkthrough uses screenshots from one live session. The agent recovered from intermediate tool errors and delivered five files after one Xiantao submission.
+This GIF follows one live Open-Science session with waiting time shortened. The first plot uses the default 5 × 5 cm canvas. A follow-up request redraws the same 24 observations at 9 × 6 cm, leaving more room for the dots and box plots.
 
 ## Install on Windows
 
@@ -36,7 +36,7 @@ Approve the request in your browser. Setup reports `authorized` on first sign-in
 ## Make your first plot
 
 1. Attach [synthetic.xlsx](skills/xiantao/assets/synthetic.xlsx) to a conversation and paste the request above. The workbook contains 24 synthetic observations in two columns, `group` and `value`.
-2. Check the plan. You can keep the defaults, edit the main settings or ask for every available parameter. Try “Make the plot horizontal and keep the other defaults.”
+2. Check the plan. You can keep the defaults, edit the main settings or ask for every available parameter. To get the wider plot on the first run, say “Use a horizontal raincloud plot, 9 cm wide and 6 cm high, with Arial 8 pt labels and legend.”
 3. When ready, say “Upload the workbook and run this plan.” Open the PDF under **Generated** and check the final parameters in the run record.
 
 Xiantao processes analyses online. Running an upload-based tool sends the selected file to Xiantao. The example run returned a PDF, a TIFF, a summary workbook, a report ZIP and a run record. File formats vary by tool.
