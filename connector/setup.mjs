@@ -6,11 +6,15 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
+import { isDeepStrictEqual } from 'node:util';
+import { RuntimeError, runWithBundledNode, windowsRuntime } from './windows-runtime.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const adapter = require('../skills/xiantao/scripts/adapter.cjs');
 const connectorName = 'xiantao-runtime';
+const productName = 'Xiantao Academic';
+const connectorDescription = 'Connects the Xiantao Skill to Xiantao Academic.';
 const entryPoint = path.join(here, 'server.cjs');
 const tokenKey = 'XIANTAO_AUTH_TOKEN';
 const profile = 'aipoch-sandbox';
@@ -33,7 +37,9 @@ function openBrowser(url) {
   const platform = process.platform;
   // Keep the URL out of the Windows shell command and process arguments. The browser
   // receives it through the normal system URL handler.
-  const executable = { win32: 'powershell.exe', darwin: 'open', linux: 'xdg-open' }[platform];
+  const executable = platform === 'win32'
+    ? path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    : { darwin: 'open', linux: 'xdg-open' }[platform];
   if (!executable) throw new SetupError('No browser launcher is available on this platform.');
   const args = platform === 'win32' ? ['-NoProfile', '-NonInteractive', '-Command', '$ErrorActionPreference = "Stop"; Start-Process -FilePath ([Console]::In.ReadToEnd())'] : [url];
   return new Promise((resolve, reject) => {
@@ -124,6 +130,7 @@ async function readMetadata(filename) {
   }
   if (value?.version !== 1 || !/^[a-f0-9-]{36}$/.test(value.bindingId || '') ||
       (value.credentialId !== undefined && typeof value.credentialId !== 'string') ||
+      (value.connectorId !== undefined && (typeof value.connectorId !== 'string' || !value.connectorId)) ||
       (value.initialEnablePending !== undefined && value.initialEnablePending !== true) ||
       (value.stateDir !== undefined && (typeof value.stateDir !== 'string' || !path.isAbsolute(value.stateDir)))) {
     throw new SetupError('The connector setup record is invalid. Existing bindings were retained.');
@@ -143,7 +150,75 @@ async function withLock(directory, operation) {
   finally { await handle.close(); await fs.unlink(filename); }
 }
 
-export async function setup({ client, configRoot, stateDir,
+function launchConfig(server) {
+  return { transport: server.transport, command: server.command, args: server.args?.slice(),
+    displayName: server.displayName, description: server.description };
+}
+
+async function finishCredentialName(client, credential, pendingName) {
+  if (credential.displayName !== pendingName) return;
+  // Only rename our own setup label. Never pick an account by the public product name.
+  const snapshot = await client.updateCredential(credential.id, { displayName: productName });
+  const current = snapshot.credentials.find(item => item.id === credential.id);
+  if (current?.displayName !== productName || current.needsSecret) {
+    throw new SetupError('Could not confirm the Xiantao Academic credential name. Run setup again to retry.');
+  }
+}
+
+async function checkBinding(client, server, credentialId) {
+  const { credentials } = await client.listCredentials();
+  const saved = credentials.find(item => item.id === credentialId && item.kind === 'token');
+  if (!saved || saved.needsSecret || !saved.consumerNames?.includes(server.displayName) ||
+      !server.hasEnv || !isDeepStrictEqual(server.environmentNames, [tokenKey])) {
+    throw new SetupError('Open-Science did not confirm the Xiantao credential binding. Run setup again to repair it.');
+  }
+}
+
+async function probe(client, server, credentialId) {
+  const tested = await client.testConnector(server.id);
+  if (!tested.success || tested.toolCount !== 5) {
+    throw new SetupError('Open-Science could not start the Xiantao connector with all five tools. Check the installation and retry.');
+  }
+  await checkBinding(client, server, credentialId);
+  return tested;
+}
+
+async function updateAndProbe(client, existing, config, bound) {
+  const before = launchConfig(existing);
+  const target = launchConfig(config);
+  const credentialId = config.envCredentialIds[tokenKey];
+  const changed = !isDeepStrictEqual(before, target);
+  if (!changed && bound) return probe(client, existing, credentialId);
+  if (existing.transport !== 'stdio' || !existing.command || !Array.isArray(before.args)) {
+    throw new SetupError('Cannot back up this Xiantao launch configuration. No connector settings were changed.');
+  }
+  const find = snapshot => snapshot.customServers.find(item => item.id === existing.id && item.name === connectorName);
+  const matches = (item, expected) => item && isDeepStrictEqual(launchConfig(item), expected);
+  try {
+    const saved = find(await client.updateConnector(existing.id, config));
+    if (!matches(saved, target)) throw new SetupError('Open-Science did not confirm the new launch configuration.');
+    return await probe(client, saved, credentialId);
+  } catch (failure) {
+    if (!changed) throw failure;
+    // Re-read after an uncertain update. Never overwrite a later edit or a different connector.
+    let current;
+    try { current = find(await client.listConnectors()); } catch {}
+    if (matches(current, before)) throw failure;
+    if (!matches(current, target)) throw new SetupError('Could not confirm the current Xiantao configuration. Check Xiantao Academic before retrying.');
+    // Open-Science 1.4.5 can lose the shared reference if a stdio update omits the ID.
+    // In both directions, send the reference only. Never request the underlying secret.
+    try { await client.updateConnector(existing.id, { ...before, envCredentialIds: config.envCredentialIds }); } catch {}
+    let restored;
+    try { restored = find(await client.listConnectors()); } catch {}
+    if (!matches(restored, before)) {
+      throw new SetupError('Could not confirm rollback. Check the Xiantao Academic command and arguments before retrying.');
+    }
+    await checkBinding(client, restored, credentialId);
+    throw new SetupError('Xiantao startup verification failed. The previous command and arguments were restored.');
+  }
+}
+
+export async function setup({ client, configRoot, stateDir, migrateRuntime = false,
   server = entryPoint, node = process.execPath, reauthorize = false, getToken = nativeAuthorization,
   signal, notice = () => {} }) {
   const directory = path.join(configRoot, 'xiantao-connector');
@@ -152,13 +227,18 @@ export async function setup({ client, configRoot, stateDir,
     const filename = path.join(directory, 'setup.json');
     const previous = await readMetadata(filename);
     const metadata = previous || { version: 1, bindingId: randomUUID() };
-    const label = `Xiantao authorization (${metadata.bindingId})`;
-    const description = `Xiantao Skill runtime managed by local setup (${metadata.bindingId}).`;
-    const connections = (await client.listConnectors()).customServers.filter(item => item.name === connectorName);
-    if (connections.length > 1 || (connections[0] && (!previous || connections[0].description !== description))) {
+    // Open-Science assigns credential IDs. The unique temporary name also recovers a lost create response.
+    const pendingName = `Xiantao authorization (${metadata.bindingId})`;
+    const legacyDescription = `Xiantao Skill runtime managed by local setup (${metadata.bindingId}).`;
+    const { customServers } = await client.listConnectors();
+    const connections = customServers.filter(item => item.name === connectorName);
+    let connector = connections[0];
+    const owned = connector && previous && (metadata.connectorId
+      ? connector.id === metadata.connectorId && [legacyDescription, connectorDescription].includes(connector.description)
+      : connector.description === legacyDescription || (metadata.initialEnablePending && connector.description === connectorDescription));
+    if (connections.length > 1 || (connector && !owned)) {
       throw new SetupError('A connector named xiantao-runtime already exists and belongs to another setup. No credentials were changed.');
     }
-    let connector = connections[0];
     const configuredStateDir = connector?.args?.[1] === '--state-dir' && path.isAbsolute(connector.args[2] || '')
       ? connector.args[2] : undefined;
     const runtimeDirectory = path.resolve(stateDir || metadata.stateDir || configuredStateDir || path.join(directory, 'data'));
@@ -168,9 +248,28 @@ export async function setup({ client, configRoot, stateDir,
     const changedLocation = metadata.stateDir !== runtimeDirectory;
     metadata.stateDir = runtimeDirectory;
     const matches = (await client.listCredentials()).credentials.filter(item =>
-      item.kind === 'token' && (metadata.credentialId ? item.id === metadata.credentialId : item.displayName === label));
+      item.kind === 'token' && (metadata.credentialId ? item.id === metadata.credentialId : item.displayName === pendingName));
     if (matches.length > 1) throw new SetupError('Several existing credentials match this setup. No credentials were changed.');
     let credential = matches[0];
+    const bound = !!credential && !credential.needsSecret && connector?.hasEnv &&
+      isDeepStrictEqual(connector.environmentNames, [tokenKey]) &&
+      customServers.filter(item => item.displayName === connector.displayName).length === 1 &&
+      credential.consumerNames?.includes(connector.displayName);
+    if (connector && !metadata.connectorId && connector.description !== legacyDescription &&
+        (!bound || configuredStateDir !== runtimeDirectory || connector.args?.[0] !== server)) {
+      throw new SetupError('Cannot verify ownership of this Xiantao Academic connector. No credentials were changed.');
+    }
+    if (migrateRuntime) {
+      if (!bound || credential.id !== metadata.credentialId || metadata.initialEnablePending || reauthorize ||
+          changedLocation || configuredStateDir !== runtimeDirectory || connector.args.length !== 3 ||
+          !path.isAbsolute(connector.args[0]) || path.basename(connector.args[0]) !== 'server.cjs') {
+        throw new SetupError('Runtime migration requires an existing, bound Xiantao installation. No configuration was changed.');
+      }
+      const tested = await updateAndProbe(client, connector, {
+        ...launchConfig(connector), command: node, envCredentialIds: { [tokenKey]: credential.id },
+      }, bound);
+      return { connector: connectorName, credential: 'reused', tools: tested.toolCount };
+    }
     const refreshed = !credential || credential.needsSecret || reauthorize;
     if (refreshed) {
       let secret = await getToken({ signal, notice });
@@ -179,31 +278,38 @@ export async function setup({ client, configRoot, stateDir,
         if (!previous) await writeMetadata(filename, metadata);
         signal?.throwIfAborted();
         if (credential) await client.updateCredential(credential.id, { secret });
-        else credential = (await client.createCredential({ displayName: label, kind: 'token', secret })).createdCredential;
+        else credential = (await client.createCredential({ displayName: pendingName, kind: 'token', secret })).createdCredential;
       } finally { secret = undefined; }
     }
     if (typeof credential?.id !== 'string' || !credential.id) throw new SetupError('Open-Science did not return the saved credential identifier.');
-    if (changedLocation || metadata.credentialId !== credential.id) {
+    if (changedLocation || metadata.credentialId !== credential.id || (connector && connector.id !== metadata.connectorId)) {
       metadata.credentialId = credential.id;
+      if (connector) metadata.connectorId = connector.id;
       await writeMetadata(filename, metadata);
     }
+    await finishCredentialName(client, credential, pendingName);
     const args = [server, '--state-dir', runtimeDirectory];
-    const config = { transport: 'stdio', command: node, args, description, envCredentialIds: { [tokenKey]: credential.id } };
+    const displayName = !connector || connector.displayName === 'Xiantao Runtime' ? productName : connector.displayName;
+    const config = { transport: 'stdio', command: node, args, displayName, description: connectorDescription,
+      envCredentialIds: { [tokenKey]: credential.id } };
+    let tested;
     if (!connector) {
       if (!metadata.initialEnablePending) {
         metadata.initialEnablePending = true;
         await writeMetadata(filename, metadata);
       }
-      const updated = await client.addConnector({ name: connectorName, displayName: 'Xiantao Runtime', ...config });
-      connector = updated.customServers.find(item => item.name === connectorName && item.description === description);
-    } else {
-      // The Settings view reveals environment names, but not the credential bound to each name.
-      const updated = await client.updateConnector(connector.id, config);
-      connector = updated.customServers.find(item => item.id === connector.id);
+      const updated = await client.addConnector({ name: connectorName, ...config });
+      connector = updated.customServers.find(item => item.name === connectorName && item.description === connectorDescription);
+      if (!connector?.id) throw new SetupError('Open-Science did not return the registered Xiantao connector.');
+      metadata.connectorId = connector.id;
+      await writeMetadata(filename, metadata);
     }
-    if (!connector?.id) throw new SetupError('Open-Science did not return the registered Xiantao connector.');
-    const tested = await client.testConnector(connector.id);
-    if (!tested.success) throw new SetupError('The credential was saved, but Open-Science could not start the Xiantao connector. Review the connector in Settings and retry setup.');
+    try {
+      tested = connections.length ? await updateAndProbe(client, connector, config, bound) : await probe(client, connector, credential.id);
+    } catch (error) {
+      if (metadata.initialEnablePending && connector.enabled) await client.setConnectorEnabled(connector.id, false);
+      throw error;
+    }
     if (metadata.initialEnablePending) {
       if (!connector.enabled) await client.setConnectorEnabled(connector.id, true);
       delete metadata.initialEnablePending;
@@ -214,15 +320,18 @@ export async function setup({ client, configRoot, stateDir,
 }
 
 function usage() {
-  return 'Usage: node connector/setup.mjs [--config-root <Open-Science profile>] [--sdk-path <SDK index.mjs>] [--state-dir <private runtime directory>] [--reauthorize]';
+  const start = process.platform === 'win32' ? 'setup.cmd [--app-dir <Open-Science folder>]' : 'node connector/setup.mjs';
+  return 'Usage: ' + start + ' [--config-root <Open-Science profile>] [--sdk-path <SDK index.mjs>] [--state-dir <private runtime directory>] [--reauthorize | --migrate-runtime]';
 }
 
 function parse(args) {
   const result = {};
   const options = { '--config-root': 'configRoot', '--sdk-path': 'sdkPath', '--state-dir': 'stateDir' };
+  if (process.platform === 'win32') options['--app-dir'] = 'appDir';
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
     if (flag === '--reauthorize') result.reauthorize = true;
+    else if (flag === '--migrate-runtime') result.migrateRuntime = true;
     else if (flag === '--help' || flag === '-h') result.help = true;
     else if (options[flag] && args[i + 1] && !args[i + 1].startsWith('--')) result[options[flag]] = path.resolve(args[++i]);
     else throw new SetupError(usage());
@@ -249,6 +358,11 @@ async function getSdk(explicit) {
 async function main() {
   const options = parse(process.argv.slice(2));
   if (options.help) { process.stdout.write(`${usage()}\n`); return; }
+  if (process.platform === 'win32') {
+    const runtime = windowsRuntime(options);
+    if (runWithBundledNode(runtime, fileURLToPath(import.meta.url), process.argv.slice(2))) return;
+    Object.assign(options, runtime);
+  }
   options.configRoot ??= process.env.OPEN_SCIENCE_CONFIG_ROOT || process.env.OPEN_SCIENCE_STORAGE_ROOT || path.join(os.homedir(), '.open-science');
   const { connectToOpenScience } = await getSdk(options.sdkPath);
   const controller = new AbortController();
@@ -268,7 +382,7 @@ async function main() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(error => {
-    const message = error instanceof SetupError ? error.message
+    const message = error instanceof SetupError || error instanceof RuntimeError ? error.message
       : error?.name === 'AbortError' ? 'Xiantao authorization cancelled. Existing credentials were retained.'
       : error?.code === 'daemon_unavailable' ? 'Open-Science is not running on the selected profile. Open the app and retry.'
       : 'Xiantao connector setup failed. Check the Open-Science profile and network, and retry setup.';

@@ -14,6 +14,7 @@ const { packageSkill, resolveSkillsModule } = require('../scripts/package-skill.
 const execFileAsync = promisify(execFile);
 const project = path.resolve(__dirname, '..');
 const candidates = [
+  ...(process.env.OPEN_SCIENCE_SKILLS_MODULE_ROOT ? [path.resolve(process.env.OPEN_SCIENCE_SKILLS_MODULE_ROOT)] : []),
   ...(process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA, 'Programs', 'open-science', 'resources', 'backend', 'node_modules', '@aipoch', 'skills')] : []),
   path.join(project, '.sandbox', 'reviewer-diagnosis', 'backend', 'node_modules', '@aipoch', 'skills'),
 ];
@@ -161,6 +162,62 @@ test('the packaging CLI uses its runtime preparation entry before producing the 
   assert.equal(output.output, path.join(setup.root, 'dist', 'xiantao.zip'));
   assert.equal(await fs.readFile(path.join(setup.root, 'runtime-preparation-observed.txt'), 'utf8'), 'prepared');
   assert.equal((await fs.stat(output.output)).size, output.bytes);
+});
+
+test('connector CLI builds repeatable standalone and combined Windows packages from the same files', nativeOptions, async t => {
+  const { root, skill } = await fixture(t);
+  const scripts = path.join(root, 'scripts');
+  await fs.mkdir(scripts);
+  for (const item of ['package-connector.cjs', 'package-skill.cjs', 'bundle']) {
+    await fs.cp(path.join(project, 'scripts', item), path.join(scripts, item), { recursive: true });
+  }
+  await fs.writeFile(path.join(scripts, 'prepare-marketplace-runtime.cjs'), 'exports.prepareMarketplaceRuntime = async () => {};');
+  await fs.mkdir(path.join(skill, 'assets'));
+  await fs.writeFile(path.join(skill, 'assets/synthetic.xlsx'), 'example workbook');
+  await fs.mkdir(path.join(root, 'connector'));
+  const connectorFiles = ['setup.cmd', 'server.cjs', 'broker.cjs', 'setup.mjs', 'windows-runtime.mjs', 'README.md'];
+  for (const file of connectorFiles) await fs.writeFile(path.join(root, 'connector', file), `fixture ${file}\n`);
+  await fs.writeFile(path.join(root, 'connector/setup.json'), 'private setup state');
+  const packages = {};
+  for (const dependency of ['@modelcontextprotocol/sdk', 'zod']) {
+    const relative = `node_modules/${dependency}`;
+    packages[relative] = { version: '1.0.0' };
+    await fs.mkdir(path.join(root, relative), { recursive: true });
+    await fs.writeFile(path.join(root, relative, 'package.json'), JSON.stringify(packages[relative]));
+  }
+  await fs.writeFile(path.join(root, 'package-lock.json'), JSON.stringify({ packages }));
+  const run = async () => JSON.parse((await execFileAsync(process.execPath, [
+    path.join(scripts, 'package-connector.cjs'), '--skills-module', skillsModuleRoot,
+  ], { windowsHide: true })).stdout);
+  const result = await run();
+  const { unzipSync } = requireInstalled('fflate');
+  const archive = await fs.readFile(result.archive);
+  const combined = await fs.readFile(result.bundle_archive);
+  const connector = unzipSync(archive);
+  const release = unzipSync(combined);
+  const prefix = path.basename(result.bundle_archive, '.zip') + '/';
+  assert.match(prefix, /^xiantao-open-science-v\d+\.\d+\.\d+\/$/);
+  assert.equal(result.sha256, sha256(archive));
+  assert.equal(result.bundle_sha256, sha256(combined));
+  assert.equal(result.files, Object.keys(connector).length);
+  assert.equal(Object.keys(release).length, result.files + 3);
+  for (const name of connectorFiles) {
+    const item = name === 'setup.cmd' ? name : 'connector/' + name;
+    assert.equal(Buffer.from(connector['xiantao-connector/' + item]).toString().trim(), `fixture ${name}`);
+  }
+  assert.ok(connector['xiantao-connector/node_modules/@modelcontextprotocol/sdk/package.json']);
+  assert.ok(connector['xiantao-connector/skills/xiantao/SKILL.md']);
+  assert.ok(Object.keys(connector).every(name => name.startsWith('xiantao-connector/') && !name.includes('setup.json')));
+  for (const [name, bytes] of Object.entries(connector)) assert.deepEqual(release[prefix + name], bytes);
+  assert.deepEqual(Buffer.from(release[prefix + 'xiantao.zip']), await fs.readFile(result.skill_archive));
+  for (const name of ['README.md', 'README.zh-CN.md']) {
+    const readme = Buffer.from(release[prefix + name]).toString();
+    assert.match(readme, /xiantao-connector\/setup\.cmd/);
+    for (const [, target] of readme.matchAll(/\]\(([^)]+)\)/g)) assert.ok(release[prefix + target], target);
+  }
+  assert.deepEqual(await run(), result);
+  assert.deepEqual(await fs.readFile(result.archive), archive);
+  assert.deepEqual(await fs.readFile(result.bundle_archive), combined);
 });
 
 test('changed runtime resource bytes prevent a package from being emitted', nativeOptions, async t => {

@@ -7,6 +7,7 @@ const path = require('node:path');
 const { packageSkill, resolveSkillsModule } = require('./package-skill.cjs');
 
 const bundle = 'xiantao-connector';
+const release = 'xiantao-open-science-v0.4.1';
 const sha256 = content => createHash('sha256').update(content).digest('hex');
 const comparePaths = (left, right) => Buffer.compare(Buffer.from(left), Buffer.from(right));
 
@@ -60,25 +61,41 @@ async function addDependencyFiles(root, files) {
   await addDependency('', 'zod');
 }
 
+async function writeArchive(root, name, files, zipSync) {
+  const ordered = [...files.keys()].sort(comparePaths);
+  const entries = Object.fromEntries(ordered.map(relative => [
+    `${name}/${relative}`, [files.get(relative), { mtime: new Date(1980, 0, 1), level: relative === 'xiantao.zip' ? 0 : 6 }],
+  ]));
+  const archive = Buffer.from(zipSync(entries));
+  const destination = path.join(root, 'dist', `${name}.zip`);
+  await fs.writeFile(`${destination}.tmp`, archive);
+  await fs.rename(`${destination}.tmp`, destination);
+  return { archive: destination, sha256: sha256(archive), bytes: archive.length, files: ordered.length };
+}
+
 async function packageConnector({ root = path.resolve(__dirname, '..'), skillsModuleRoot } = {}) {
   const directory = await resolveSkillsModule(skillsModuleRoot);
   const { zipSync, unzipSync } = createRequire(path.join(directory, 'package.json'))('fflate');
   const skill = await packageSkill({ root, skillsModuleRoot: directory });
-  const packagedSkill = unzipSync(await fs.readFile(skill.output));
+  const skillArchive = await fs.readFile(skill.output);
+  const packagedSkill = unzipSync(skillArchive);
   const files = new Map();
-  for (const item of ['connector/server.cjs', 'connector/broker.cjs', 'connector/setup.mjs', 'connector/README.md']) {
+  const launcher = await fs.readFile(path.join(root, 'connector', 'setup.cmd'), 'utf8');
+  files.set('setup.cmd', Buffer.from(launcher.replace(/\r?\n/g, '\r\n')));
+  for (const item of ['connector/server.cjs', 'connector/broker.cjs', 'connector/setup.mjs', 'connector/windows-runtime.mjs', 'connector/README.md']) {
     files.set(item, await fs.readFile(path.join(root, item)));
   }
   for (const [item, content] of Object.entries(packagedSkill)) files.set(`skills/${item}`, Buffer.from(content));
   await addDependencyFiles(root, files);
-  const ordered = [...files.keys()].sort(comparePaths);
-  const archive = Buffer.from(zipSync(Object.fromEntries(ordered.map(relative =>
-    [`${bundle}/${relative}`, [files.get(relative), { mtime: new Date(1980, 0, 1) }]])), { level: 6 }));
-  const destination = path.join(root, 'dist', `${bundle}.zip`);
-  await fs.writeFile(`${destination}.tmp`, archive);
-  await fs.rename(`${destination}.tmp`, destination);
-  return { archive: destination, sha256: sha256(archive), bytes: archive.length, files: ordered.length,
-    skill_archive: skill.output, skill_sha256: skill.sha256 };
+  const combined = new Map([['xiantao.zip', skillArchive]]);
+  for (const readme of ['README.md', 'README.zh-CN.md']) {
+    combined.set(readme, await fs.readFile(path.join(__dirname, 'bundle', readme)));
+  }
+  for (const [name, content] of files) combined.set(`${bundle}/${name}`, content);
+  const standalone = await writeArchive(root, bundle, files, zipSync);
+  const all = await writeArchive(root, release, combined, zipSync);
+  return { ...standalone, skill_archive: skill.output, skill_sha256: skill.sha256,
+    bundle_archive: all.archive, bundle_sha256: all.sha256, bundle_bytes: all.bytes, bundle_files: all.files };
 }
 
 module.exports = { packageConnector };

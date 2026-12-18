@@ -1,6 +1,6 @@
 # Xiantao for AIPOCH Open-Science
 
-English · [简体中文](README.zh-CN.md) · [Download v0.4.0](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/tag/v0.4.0)
+English · [简体中文](README.zh-CN.md) · [GitHub Releases](https://github.com/bobo-xxx/xiantao-open-science-skill/releases)
 
 Describe a bioinformatics analysis in Open-Science, attach a table or choose a cloud dataset, and get figures, data files and a run record back in the same conversation. This independently developed Skill connects Open-Science to Xiantao Academic using your Xiantao account.
 
@@ -14,21 +14,21 @@ This GIF follows one live Open-Science session with waiting time shortened. The 
 
 ## Install on Windows
 
-Start with a working Open-Science conversation and a Xiantao account. Download the packages from [GitHub Releases](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/tag/v0.4.0). Access currently requires permission to read this repository.
+Open the Open-Science desktop app and have your Xiantao account ready. If you have the combined v0.4.1 bundle, extract it to a folder you can keep. Leave the inner `xiantao.zip` zipped. The [v0.4.0 release](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/tag/v0.4.0) predates the Windows launcher and has its own instructions.
 
 | Package | What to do |
 | --- | --- |
-| [xiantao.zip](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/download/v0.4.0/xiantao.zip) | Import this ZIP directly in Open-Science’s Skills manager. Check that **Xiantao** appears. |
-| [xiantao-connector.zip](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/download/v0.4.0/xiantao-connector.zip) | Optional. Set up the local connector once to reuse your sign-in across conversations. |
+| `xiantao.zip` | Import this ZIP in Open-Science’s Skills manager. Check that **Xiantao** appears. |
+| `xiantao-connector` | Optional. If you received the separate connector ZIP, extract it first. Keep this folder in place to reuse your sign-in across conversations. |
 
 **For a single session**, start a new conversation and ask the agent to use the session’s local sign-in.
 
 > Use the Xiantao Skill with local authorization in this Notebook. Guide me through browser sign-in, then check my authorization status.
 
-**For repeated use**, install Node.js 22.13 or later and extract the connector to a folder you can keep. With Open-Science running, open a terminal in the extracted `xiantao-connector` directory and run
+**For repeated use**, double-click `xiantao-connector\setup.cmd`. Setup uses the desktop app’s bundled Node.js and SDK. No separate Node.js installation is required. For a custom installation, open PowerShell in the connector folder and specify the folder containing `resources`.
 
 ```powershell
-node connector/setup.mjs
+.\setup.cmd --app-dir "D:\Open-Science"
 ```
 
 Approve the request in your browser. Setup reports `authorized` on first sign-in or `reused` for an existing binding. In a new conversation, ask **“Use Xiantao to check my authorization status.”** Look for `authorized=true`. Each conversation has its own files and run history. [Connector setup and renewal](connector/README.md)

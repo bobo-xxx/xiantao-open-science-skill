@@ -3,3 +3,4 @@ skills/xiantao/** -text
 
 # The external controller uses LF, including the lines matched by this patch.
 scripts/study-controller-integration.patch text eol=lf
+connector/setup.cmd text eol=crlf

@@ -1,14 +1,30 @@
 # Xiantao connector setup
 
-Use this local connector with AIPOCH Open-Science 1.2.1 and the separate Xiantao Skill ZIP. Keep the extracted connector files in a stable directory. Open-Science starts the connector from that directory when a new Notebook requests it.
+Use the local connector to sign in once across Open-Science conversations on this device. Each Notebook keeps its own files and run history. The connector includes its JavaScript dependencies.
 
-1. Open the Open-Science profile that should use the Xiantao account.
-2. Import or update `xiantao.zip` using the normal Skill installation flow.
-3. Open a terminal in the extracted `xiantao-connector` folder and run `node connector/setup.mjs`. The connector bundle includes its runtime JavaScript dependencies. The command uses Node.js 22.13 or later and discovers the installed Open-Science SDK. Set `--config-root` explicitly for a non-default app profile and `--sdk-path` if the app is installed in a custom location.
-4. Complete Xiantao authorization in the browser. The setup command confirms the authorization, stores the token in Open-Science, configures the local connector and checks tool discovery. Start a new Open-Science conversation and ask for Xiantao authorization status before running an analysis.
+## Windows desktop setup
 
-Run `node connector/setup.mjs --reauthorize` if the connector reports that the credential expired or was rejected. A cancelled or failed browser authorization leaves the old credential binding intact. Repeat setup without `--reauthorize` to repair connector registration or to use a moved bundle with the existing saved credential.
+1. Open the Open-Science desktop profile that should use the account. Import `xiantao.zip` through the Skills manager.
+2. Extract the connector to a permanent folder. If you extracted the combined package, open its `xiantao-connector` folder.
+3. Double-click `setup.cmd`. Setup checks the per-user installation first, then Program Files. It uses Node.js 22.13 or later and the SDK bundled with the same desktop app. No separate Node.js installation is required.
+4. Approve the first sign-in in your browser. Setup checks five tools and displays **Xiantao Academic** in both **Connectors** and **Connector credentials**. Look for `authorized` or `reused`. In a new conversation, ask “Use Xiantao to check my authorization status.”
 
-Open-Science injects the credential into the connector process when it starts. Keep the default Open-Science system credential protection. Connector-managed run files stay in the selected profile's `xiantao-connector/data` directory by default. Add `--state-dir <absolute-directory>` at first setup to select another private location. Each Notebook has its own workspace. Keep the data directory when moving the connector so existing runs can still be resumed.
+Open-Science shows **Other…** for the absolute path to its bundled `node.exe`. This path keeps the connector independent of system Node versions. Keep the extracted folder in place.
 
-Use a new conversation to start connector-backed work. To resume work originally done with Notebook-local Xiantao authorization, reopen its original conversation and keep using the original run. The connector setup does not move its state or credential.
+For a custom installation, open PowerShell in the extracted connector folder. Specify the app folder containing `resources`. For a non-default profile, add `--config-root` with its directory.
+
+```powershell
+.\setup.cmd --app-dir "D:\Open-Science"
+```
+
+If the selected installation lacks its SDK or a compatible bundled Node, setup stops before registration. Select a compatible desktop installation and try again.
+
+## Existing installations and renewal
+
+- Run `.\setup.cmd` to update the old default names to **Xiantao Academic**. Setup keeps your credential and the internal `xiantao-runtime` tool route. Names you customized are preserved.
+- To switch only the runtime while keeping the current server script and run directory, run `.\setup.cmd --migrate-runtime`. This requires an existing connector with a bound credential. It never opens a sign-in page. Open-Science may ask you to allow tool access again after a command change.
+- Run `.\setup.cmd` from the new connector folder to register a moved or updated bundle. Setup reuses your saved credential and verifies discovery. If startup verification fails after a launch change, setup attempts to restore the previous command and arguments.
+- Run `.\setup.cmd --reauthorize` if Xiantao reports an expired or rejected credential. Cancelling sign-in retains the previous binding.
+- On other operating systems use `node connector/setup.mjs` with Node.js 22.13 or later. Pass `--sdk-path` for a custom SDK location.
+
+Keep Open-Science’s system credential protection enabled. The connector's default data directory is `xiantao-connector/data` under the selected profile. Pass `--state-dir` with an absolute private directory during first setup to choose another location. Preserve that directory for recovery. To resume a previous Notebook-local run, reopen its original conversation.

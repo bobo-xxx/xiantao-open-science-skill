@@ -1,6 +1,6 @@
 # 仙桃学术与 AIPOCH Open-Science
 
-[English](README.md) · 简体中文 · [下载 v0.4.0](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/tag/v0.4.0)
+[English](README.md) · 简体中文 · [GitHub Releases](https://github.com/bobo-xxx/xiantao-open-science-skill/releases)
 
 在 Open-Science 对话中描述分析目标，附上表格或选择云端数据集，就能在同一会话中收到图表、数据文件和运行记录。这是一个独立开发的适配项目，通过你的仙桃账号调用仙桃学术的在线分析服务。
 
@@ -14,21 +14,21 @@
 
 ## 在 Windows 上安装
 
-准备一个仙桃账号，确认 Open-Science 已经可以正常对话。安装包通过 [GitHub Releases](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/tag/v0.4.0) 分发，目前需要仓库读取权限才能下载。
+打开 Open-Science 桌面应用，准备好仙桃账号。若使用 v0.4.1 合并包，请解压到长期保留的文件夹，里面的 `xiantao.zip` 保持压缩状态。[v0.4.0 旧版](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/tag/v0.4.0) 尚无 Windows 双击安装入口，请按旧包内的说明操作。
 
 | 安装包 | 使用方式 |
 | --- | --- |
-| [xiantao.zip](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/download/v0.4.0/xiantao.zip) | 在 Open-Science 的 Skill 管理页面直接导入 ZIP，确认列表中出现 **Xiantao**。 |
-| [xiantao-connector.zip](https://github.com/bobo-xxx/xiantao-open-science-skill/releases/download/v0.4.0/xiantao-connector.zip) | 可选。配置一次本地连接器，后续新会话就能复用登录。 |
+| `xiantao.zip` | 在 Open-Science 的 Skill 管理页面直接导入 ZIP，确认列表中出现 **Xiantao**。 |
+| `xiantao-connector` | 可选。单独下载连接器 ZIP 时先解压。配置后请保留此目录，以便跨会话复用登录。 |
 
 **只想先试一次？** 导入 Skill 后，新建会话并发送下面这句话。
 
 > 使用仙桃 Skill，选择当前 Notebook 的本地登录方式。引导我在浏览器中授权，完成后检查登录状态。
 
-**希望跨会话复用账号？** 安装 Node.js 22.13 或更高版本，把连接器解压到长期保留的目录。保持 Open-Science 运行，在解压后的 `xiantao-connector` 文件夹中打开终端并运行以下命令。
+**希望跨会话复用账号？** 保持 Open-Science 运行，双击 `xiantao-connector\setup.cmd`。脚本使用桌面应用内置的 Node.js 和 SDK，无需另装 Node.js。若使用自定义安装目录，在连接器目录中打开 PowerShell，用下面的命令指定包含 `resources` 的应用文件夹。
 
 ```powershell
-node connector/setup.mjs
+.\setup.cmd --app-dir "D:\Open-Science"
 ```
 
 在浏览器中确认授权。首次设置成功会显示 `authorized`，复用已有绑定会显示 `reused`。新建会话并发送“用仙桃检查我的授权状态”，确认返回 `authorized=true`。每个会话独立保存文件和运行记录。[连接器设置与续期](connector/README.md)
